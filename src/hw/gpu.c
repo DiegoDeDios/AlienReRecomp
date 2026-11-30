@@ -7,10 +7,12 @@
 
 #include "gpu.h"
 #include "pgxp.h"
+#include "hud.h"
 #include "psx.h"
 #include "savestate.h"
 #include "texrep.h"
 #include "widescreen.h"
+#include "projection.h"
 
 uint16_t g_vram[VRAM_W * VRAM_H];
 const GpuBackend *g_gpu_backend = &g_gpu_sw;
@@ -204,6 +206,17 @@ static uint32_t ws_classify(const int32_t *xs, const int32_t *ys, int n, bool so
     return PRIM_WS_2D;
 }
 
+static uint32_t hud_flags(const uint32_t *w,int n) {
+    HudTag tag;
+    if(!hud_owned(g_fifo_addr[0],w,n,&tag)) return 0;
+    S.hud_kind=tag.kind;
+    S.hud_x=tag.x+(float)S.off_x+0.5f;
+    S.hud_y=tag.y+(float)S.off_y+0.5f;
+    S.ws_anchor=(float)(S.area_x1+S.area_x2+1)*0.5f;
+    bool changed=tag.kind==HUD_CROSSHAIR ? g_crosshair_scale!=100 : g_hud_scale!=100 || g_hud_position!=0;
+    return (changed?PRIM_HUD_LAYOUT:PRIM_HUD_NATIVE)|((g_ws_enabled&&g_ws_wide_display)?PRIM_WS_2D:0);
+}
+
 static int poly_words(uint32_t cmd) {
     bool shaded = (cmd >> 4) & 1, quad = (cmd >> 3) & 1, tex = (cmd >> 2) & 1;
     int nv = quad ? 4 : 3;
@@ -274,7 +287,8 @@ static void draw_polygon(const uint32_t *w) {
                      ((cmd & 2) ? PRIM_SEMI : 0) | ((cmd & 1) ? PRIM_RAW : 0);
     if (tex && S.tex_disable)
         flags &= ~(uint32_t)(PRIM_TEXTURED | PRIM_RAW);
-    if (g_ws_enabled) {
+    uint32_t tagged=hud_flags(w,poly_words(cmd));flags|=tagged;
+    if (g_ws_enabled && !tagged) {
         bool any_tracked = false;
         for (int k = 0; k < nv; k++)
             any_tracked |= v[k].tracked;
@@ -343,7 +357,8 @@ static void draw_rect(const uint32_t *w) {
                      ((cmd & 1) ? PRIM_RAW : 0);
     if (tex && S.tex_disable)
         flags &= ~(uint32_t)(PRIM_TEXTURED | PRIM_RAW);
-    if (g_ws_enabled) {
+    uint32_t tagged=hud_flags(w,rect_words(cmd));flags|=tagged;
+    if (g_ws_enabled && !tagged) {
         int32_t xs[4] = {v.x - S.off_x, v.x - S.off_x + wd, v.x - S.off_x,
                          v.x - S.off_x + wd};
         int32_t ys[4] = {v.y - S.off_y, v.y - S.off_y, v.y - S.off_y + ht,
@@ -381,7 +396,8 @@ static void draw_line_cmd(const uint32_t *w) {
     }
     a.u = a.v = b.u = b.v = 0;
     uint32_t flags = (shaded ? PRIM_SHADED : 0) | ((cmd & 2) ? PRIM_SEMI : 0);
-    if (g_ws_enabled) {
+    uint32_t tagged=hud_flags(w,shaded?4:3);flags|=tagged;
+    if (g_ws_enabled && !tagged) {
         int32_t xs[2] = {a.x - S.off_x, b.x - S.off_x};
         int32_t ys[2] = {a.y - S.off_y, b.y - S.off_y};
         flags |= ws_classify(xs, ys, 2, false);
@@ -732,6 +748,38 @@ void gpu_display_info(DisplayInfo *d) {
     d->hres = hres;
 }
 
+/* The paused preview retains machine-side command state. Active transfers
+ * are declined; replay must never replace a half-uploaded guest buffer. */
+static struct {
+    GpuState draw;typeof(D) display;typeof(g_wr) wr;typeof(g_rd) rd;
+    uint32_t fifo[16],addresses[16],source,ot_lo[4],ot_hi[4];
+    int count,need,slot,ot_n;bool polyline,line_shaded,line_have_color;
+    GVtx line_last,line_pending;uint32_t line_flags;
+} preview_saved;
+bool gpu_preview_begin(void){
+    if(g_wr.active || g_rd.active || g_fifo_n || g_polyline)return false;
+    if(g_gpu_backend->geometry_reset)g_gpu_backend->geometry_reset();
+    preview_saved.draw=S;preview_saved.display=D;preview_saved.wr=g_wr;preview_saved.rd=g_rd;
+    memcpy(preview_saved.fifo,g_fifo,sizeof g_fifo);memcpy(preview_saved.addresses,g_fifo_addr,sizeof g_fifo_addr);
+    memcpy(preview_saved.ot_lo,g_ot_lo,sizeof g_ot_lo);memcpy(preview_saved.ot_hi,g_ot_hi,sizeof g_ot_hi);
+    preview_saved.source=g_gp0_src;preview_saved.count=g_fifo_n;preview_saved.need=g_fifo_need;
+    preview_saved.slot=g_ot_slot;preview_saved.ot_n=g_ot_n;preview_saved.polyline=g_polyline;
+    preview_saved.line_last=g_line_last;preview_saved.line_pending=g_line_pending_color;
+    preview_saved.line_flags=g_line_flags;preview_saved.line_shaded=g_line_shaded;preview_saved.line_have_color=g_line_have_color;
+    gpu_reset_cmd();return true;
+}
+void gpu_preview_end(void){
+    if(g_gpu_backend->geometry_reset)g_gpu_backend->geometry_reset();
+    S=preview_saved.draw;D=preview_saved.display;g_wr=preview_saved.wr;g_rd=preview_saved.rd;
+    memcpy(g_fifo,preview_saved.fifo,sizeof g_fifo);memcpy(g_fifo_addr,preview_saved.addresses,sizeof g_fifo_addr);
+    memcpy(g_ot_lo,preview_saved.ot_lo,sizeof g_ot_lo);memcpy(g_ot_hi,preview_saved.ot_hi,sizeof g_ot_hi);
+    g_gp0_src=preview_saved.source;g_fifo_n=preview_saved.count;g_fifo_need=preview_saved.need;
+    g_ot_slot=preview_saved.slot;g_ot_n=preview_saved.ot_n;g_polyline=preview_saved.polyline;
+    g_line_last=preview_saved.line_last;g_line_pending_color=preview_saved.line_pending;
+    g_line_flags=preview_saved.line_flags;g_line_shaded=preview_saved.line_shaded;g_line_have_color=preview_saved.line_have_color;
+}
+GpuState gpu_drawing_state(void){return S;}
+
 /* save states: VRAM (read back from the renderer first), the drawing and
  * display state and any half-received command or transfer */
 void gpu_state(StateIO *s) {
@@ -739,7 +787,8 @@ void gpu_state(StateIO *s) {
     if (!s->loading && g_gpu_backend->vram_sync)
         g_gpu_backend->vram_sync(0, 0, VRAM_W, VRAM_H);
     STATE(s, g_vram);
-    STATE(s, S);
+    state_io(s,&S,offsetof(GpuState,hud_kind));
+    if(s->loading){S.hud_kind=0;S.hud_x=S.hud_y=0;}
     STATE(s, D);
     STATE(s, g_fifo);
     STATE(s, g_fifo_addr);
@@ -772,6 +821,8 @@ void gpu_vblank(void) {
         D.field = !D.field;
     else
         D.field = false;
+    DisplayInfo view;gpu_display_info(&view);
+    projection_viewport(view.w,view.h);
     g_gpu_frame_counter++;
     if (g_gpu_backend->end_frame)
         g_gpu_backend->end_frame();

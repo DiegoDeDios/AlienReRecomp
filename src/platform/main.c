@@ -30,6 +30,8 @@
 #include "../runtime/widescreen.h"
 #include "discinfo.h"
 #include "launcher.h"
+#include "../runtime/preview.h"
+#include "../runtime/hud.h"
 #include "settings.h"
 
 int png_write_rgb(const char *path, const uint8_t *rgb, int w, int h);
@@ -146,6 +148,8 @@ void platform_state_done(bool save, bool ok, const char *message) {
 static float g_mouse_dx, g_mouse_dy;
 
 void platform_state_loaded(void) {
+    preview_end();
+    hud_reset();
     /* sound queued from before the load, the pacing clock and mouse motion
      * belong to the old moment */
     if (g_audio)
@@ -546,6 +550,11 @@ static void apply_camera(const Settings *c) {
  * resolution, vsync and skip intro only take effect at the next start. */
 static void apply_live(void) {
     Settings *c = &g_cfg, *a = &g_applied;
+    bool redraw=c->world_fov!=a->world_fov || c->weapon_fov!=a->weapon_fov ||
+        c->new_fov_formula!=a->new_fov_formula || c->weapon_fov_stretched!=a->weapon_fov_stretched ||
+        c->hud_scale!=a->hud_scale || c->hud_position!=a->hud_position || c->crosshair_scale!=a->crosshair_scale ||
+        c->pgxp!=a->pgxp || c->widescreen!=a->widescreen || c->aspect_w!=a->aspect_w || c->aspect_h!=a->aspect_h;
+
     if (c->pgxp != a->pgxp) {
         bool on = c->pgxp && !opt.software;
         if (on && !g_pgxp)
@@ -564,6 +573,7 @@ static void apply_live(void) {
         else
             LOGI("overlay", "widescreen off (4:3)");
     }
+    if(c->hud_scale!=a->hud_scale || c->hud_position!=a->hud_position || c->crosshair_scale!=a->crosshair_scale)hud_configure(c->hud_scale,c->hud_position,c->crosshair_scale);
     if (c->smooth != a->smooth) {
         opt.smooth = c->smooth;
         render_set_smooth(c->smooth);
@@ -575,6 +585,7 @@ static void apply_live(void) {
     }
     if (c->show_fps != a->show_fps) {
         opt.show_fps = c->show_fps;
+    hud_configure(c->hud_scale,c->hud_position,c->crosshair_scale);
         if (!c->show_fps)
             SDL_SetWindowTitle(g_win, "Alien Resurrection");
         LOGI("overlay", "frame rate display %s", c->show_fps ? "on" : "off");
@@ -591,10 +602,8 @@ static void apply_live(void) {
         g_infinite_flashlight = c->infinite_flashlight;
         LOGI("overlay", "infinite flashlight %s", c->infinite_flashlight ? "on" : "off");
     }
-    if (c->fov != a->fov) {
-        g_fov_deg = c->fov;
-        LOGI("overlay", "field of view %d", c->fov);
-    }
+    if(c->weapon_fov_stretched!=a->weapon_fov_stretched || c->new_fov_formula!=a->new_fov_formula || c->world_fov!=a->world_fov || c->weapon_fov!=a->weapon_fov)
+        projection_configure(c->new_fov_formula,c->world_fov,c->weapon_fov,c->weapon_fov_stretched);
     if (c->enemy_damage_pct != a->enemy_damage_pct ||
         memcmp(c->enemy_damage_group_pct, a->enemy_damage_group_pct,
                sizeof c->enemy_damage_group_pct)) {
@@ -627,6 +636,7 @@ static void apply_live(void) {
     if (memcmp(c->key, a->key, sizeof c->key) || memcmp(c->pad, a->pad, sizeof c->pad))
         LOGI("overlay", "bindings changed");
     *a = *c;
+    if(redraw)preview_refresh();
 }
 
 /* ------------------------------------------------------------------ */
@@ -815,8 +825,9 @@ static void run_overlay(void) {
     if (g_audio)
         SDL_PauseAudioStreamDevice(g_audio);
     float aspect_before = opt.aspect;
-    render_hold_display_aspect(true);
+    render_hold_display_aspect(false);
     render_set_overlay(overlay_render);
+    preview_refresh();
 
     int result = OVERLAY_OPEN;
     int idle = 0;
@@ -867,6 +878,7 @@ static void run_overlay(void) {
         else if (now - next > 100000000ull)
             next = now;
     }
+    preview_end();
     overlay_close();
     render_set_overlay(NULL);
     render_hold_display_aspect(false);
@@ -1019,7 +1031,8 @@ void platform_vblank(void) {
         exit(0);
     }
     poll_input();
-    if (g_overlay_want) {
+    if(g_overlay_want)preview_request();
+    if (g_overlay_want && preview_ready()) {
         g_overlay_want = false;
         run_overlay();
         poll_input();
@@ -1103,7 +1116,7 @@ static void parse_args(int argc, char **argv) {
                    "  --cpu-speed PCT emulated CPU speed in percent (default 300; 100 = original)\n"
                    "  --sprint-speed PCT  movement speed while Shift is held (default 190; 100 = off)\n"
                    "  --no-infinite-flashlight  the flashlight battery runs down as in the original\n"
-                   "  --fov DEG       horizontal field of view in degrees, up to 100 (default:\n"
+                   "  --fov DEG       world horizontal FOV at 4:3, 30 to 130 degrees (default:\n"
                    "                  original, 67 at 16:9 and 53 at 4:3)\n"
                    "  --enemy-damage PCT|GROUP=PCT  damage taken from enemies (default 100;\n"
                    "                  groups as in config.ini [enemy_damage]; repeatable)\n"
@@ -1211,12 +1224,14 @@ static void parse_args(int argc, char **argv) {
         } else if (!strcmp(a, "--no-infinite-flashlight")) {
             g_cfg.infinite_flashlight = false;
         } else if (!strcmp(a, "--fov") && v) {
-            g_cfg.fov = !strcmp(v, "original") ? 0 : atoi(v);
-            if (g_cfg.fov < 0 || g_cfg.fov > SETTINGS_FOV_MAX) {
-                fprintf(stderr, "bad --fov %s (degrees up to %d, or original)\n", v,
-                        SETTINGS_FOV_MAX);
+            char *end;
+            float value = !strcmp(v, "original") ? PROJECTION_ORIGINAL_FOV : strtof(v, &end);
+            if (strcmp(v, "original") && (end == v || *end || !isfinite(value) ||
+                value < PROJECTION_FOV_MIN || value > PROJECTION_FOV_MAX)) {
+                fprintf(stderr, "bad --fov %s (30 to 130 degrees at 4:3, or original)\n", v);
                 exit(1);
             }
+            g_cfg.world_fov = value;
             i++;
         } else if (!strcmp(a, "--enemy-damage") && v) {
             /* PCT (all enemies) or GROUP=PCT */
@@ -1343,16 +1358,17 @@ static void parse_args(int argc, char **argv) {
 
 /* Runtime values from the settings (after the launcher). */
 static void apply_settings(const Settings *c) {
+    projection_configure(c->new_fov_formula,c->world_fov,c->weapon_fov,c->weapon_fov_stretched);
     opt.aspect = settings_aspect(c);
     opt.render_scale = c->internal_scale;
     opt.no_pgxp = !c->pgxp;
     opt.no_vsync = !c->vsync;
     opt.smooth = c->smooth;
     opt.show_fps = c->show_fps;
+    hud_configure(c->hud_scale,c->hud_position,c->crosshair_scale);
     opt.mouse_sens = c->mouse_sens;
     g_sprint_pct = c->sprint ? c->sprint_pct : 100;
     g_infinite_flashlight = c->infinite_flashlight;
-    g_fov_deg = c->fov;
     cpu_budget_configure(cycle_scale_for(c->cpu_pct));
     g_enemy_damage_pct = c->enemy_damage_pct;
     memcpy(g_enemy_damage_group_pct, c->enemy_damage_group_pct, sizeof g_enemy_damage_group_pct);

@@ -9,6 +9,7 @@
 #include "psx.h"
 #include "pgxp.h"
 #include "widescreen.h"
+#include "projection.h"
 
 /* data register indices */
 enum {
@@ -184,11 +185,15 @@ static void rtp(CPU *c, int v, int sf, int lm, int last) {
     }
     push_sz(c, z >> 12);
     uint32_t q = gte_divide(c, C[H] & 0xFFFF, D[SZ3]);
+    ProjectionScale lens=projection_scale();
     int64_t px = (int64_t)q * (int16_t)D[IR1];
+    int64_t py = (int64_t)q * (int16_t)D[IR2];
+    if(lens.x_fp!=65536)px=(px*lens.x_fp)>>16;
+    if(lens.y_fp!=65536)py=(py*lens.y_fp)>>16;
     if (g_ws_enabled) /* widescreen: narrower horizontal projection */
         px = (px * g_ws_k_fp) >> 16;
     int64_t sx = px + (int32_t)C[OFX];
-    int64_t sy = (int64_t)q * (int16_t)D[IR2] + (int32_t)C[OFY];
+    int64_t sy = py + (int32_t)C[OFY];
     set_mac0(c, sx);
     set_mac0(c, sy);
     push_sxy(c, sx >> 16, sy >> 16);
@@ -212,8 +217,8 @@ static void rtp(CPU *c, int v, int sf, int lm, int last) {
         }
         double zf=precise[2],xf=precise[0],yf=precise[1];
         double hh = (double)(C[H] & 0xFFFF);
-        double hx = (double)(int32_t)C[OFX] / 65536.0 * zf + xf * hh * g_ws_k;
-        double hy = (double)(int32_t)C[OFY] / 65536.0 * zf + yf * hh;
+        double hx = (double)(int32_t)C[OFX] / 65536.0 * zf + xf * hh * g_ws_k * lens.x;
+        double hy = (double)(int32_t)C[OFY] / 65536.0 * zf + yf * hh * lens.y;
         if (zf == 0.0) /* w = 0 means unknown: put it just behind the eye */
             zf = -1.0 / 4096.0;
         pgxp_gte_push((float)hx, (float)hy, (float)zf, D[SXY2]);

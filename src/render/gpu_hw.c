@@ -29,6 +29,7 @@
 #include "../runtime/psx.h"
 #include "../runtime/widescreen.h"
 #include "render.h"
+#include "../runtime/hud.h"
 
 /* shaders: GLSL sources in shaders/, compiled for every backend by
  * tools/compile_shaders.py */
@@ -482,6 +483,19 @@ static uint32_t texwin(const GpuState *s) {
  * semi-transparency passes. */
 static void emit(const HwVertex *v, int n, uint32_t flags, uint16_t tpage,
                  const GpuState *s) {
+    HwVertex layout_vertices[6];
+    if(flags&PRIM_HUD_LAYOUT) {
+        if(s->hud_kind==HUD_CROSSHAIR && g_crosshair_scale==0)return;
+        if(n>6)return;
+        HudTag tag={(HudKind)s->hud_kind,s->hud_x,s->hud_y};
+        float k=(flags&PRIM_WS_2D)?g_ws_k:1.0f;
+        float half_width=(float)(s->area_x2-s->area_x1+1)*0.5f;
+        for(int i=0;i<n;i++) {
+            layout_vertices[i]=v[i];
+            hud_transform(&tag,s->ws_anchor,half_width,k,&layout_vertices[i].x,&layout_vertices[i].y);
+        }
+        v=layout_vertices;
+    }
     if (H.nverts + (uint32_t)n * 2 > MAX_VERTS)
         flush_draws();
     /* bounding box; clipped near-camera geometry can lie far outside VRAM */
@@ -1023,6 +1037,7 @@ int render_add_image(const void *rgba, int w, int h, int pitch) {
     return H.nimages++;
 }
 
+static void hw_geometry_reset(void){flush_draws();}
 const GpuBackend g_gpu_hw = {
     .name = "hardware",
     .triangle = hw_triangle,
@@ -1033,6 +1048,7 @@ const GpuBackend g_gpu_hw = {
     .vram_copy = hw_vram_copy,
     .vram_sync = hw_vram_sync,
     .end_frame = NULL,
+    .geometry_reset=hw_geometry_reset,
     .vram_reload = hw_vram_reload,
     .image_quad = hw_image_quad,
 };
@@ -1042,6 +1058,9 @@ const GpuBackend g_gpu_hw = {
 
 /* FMV (24-bit) stays 4:3; everything else uses the configured display
  * aspect (widescreen) */
+static bool preview_display;static int preview_x,preview_y;
+void render_preview_display(int x,int y,bool enabled){preview_x=x;preview_y=y;preview_display=enabled;}
+
 static float display_aspect(const DisplayInfo *d) {
     if (H.hold_aspect)
         return H.held_aspect;
@@ -1052,6 +1071,7 @@ static void display_pass(SDL_GPUTexture *target, SDL_GPUGraphicsPipeline *pipe,
                          int tw, int th) {
     DisplayInfo d;
     gpu_display_info(&d);
+    if(preview_display){d.x=preview_x;d.y=preview_y;}
     SDL_GPUColorTargetInfo ct = {.texture = target,
                                  .clear_color = {0, 0, 0, 1},
                                  .load_op = SDL_GPU_LOADOP_CLEAR,

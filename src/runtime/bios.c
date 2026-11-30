@@ -72,6 +72,8 @@ static uint32_t g_hook_jmpbuf;      /* HookEntryInt buffer, 0 = none */
 static uint32_t g_chain[4];         /* SysEnqIntRP heads per priority */
 static uint32_t g_heap_start, g_heap_end;
 static uint32_t g_rand_seed = 0x24040001;
+uint32_t bios_random_state(void){return g_rand_seed;}
+void bios_restore_random_state(uint32_t value){g_rand_seed=value;}
 bool g_bios_exit_requested;
 
 static host_jmp_buf g_boot_jmp;

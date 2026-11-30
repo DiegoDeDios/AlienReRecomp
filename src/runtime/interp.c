@@ -303,3 +303,6 @@ void interp_run(CPU *c, uint32_t pc, uint32_t stop_ra) {
 void interp_call(CPU *c, uint32_t addr) {
     interp_run(c, addr, c->r[31]);
 }
+
+uint64_t interp_step_state(void){return g_steps;}
+void interp_restore_steps(uint64_t value){g_steps=value;}

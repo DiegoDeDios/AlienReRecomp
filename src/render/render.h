@@ -67,3 +67,5 @@ void render_hold_display_aspect(bool hold);
 #ifdef __cplusplus
 }
 #endif
+
+void render_preview_display(int x,int y,bool enabled);

@@ -6,9 +6,12 @@
 #include <stdlib.h>
 
 #include "camera.h"
+#include "projection.h"
 #include "enemy_damage.h"
 #include "pgxp.h"
 #include "psx.h"
+#include "preview.h"
+#include "hud.h"
 #include "savestate.h"
 #include "automap.h"
 #include "widescreen.h"
@@ -512,55 +515,32 @@ void ALIEN_80020350(CPU *c) {
     ALIEN_80020350__orig(c);
 }
 
-/* Field of view. In game the frame's camera setup (0x8001EEC0) sets the
- * GTE projection distance H to 384 + the s16 at 0x800A476E, an offset the
- * game itself always leaves at 0 (reset at level start by 0x8005BF1C). The
- * 3D screen is 384 x 240 pixels (OFX 192, OFY 120) and the camera matrix
- * scales the vertical axis by 0.8, so the horizontal field of view is
- * 2 atan(192 / (H k)) -- 53 degrees at 4:3, 67 with the 16:9 widescreen
- * scale k -- and the vertical one 2 atan(120 / (0.8 H)), 43 degrees. A wider
- * view is a smaller H: written into that offset before the setup runs, so
- * everything the game projects in the frame (and PGXP) uses it.
- *
- * The first-person weapon (0x80020848, drawn through 0x80020544) is kept at
- * the original H: the models are built for that framing, and a wider one
- * shows parts that were always off screen. */
+/* Keep the guest lens neutral. Host projection scales world and weapon
+ * independently around OFX/OFY, leaving depth/fog unchanged. */
 #define CAMERA_H_OFFSET 0x800A476Eu
 #define CAMERA_H        384.0
 #define SCREEN_HALF_W   192.0
 #define FOV_PI          3.14159265358979323846
 
-int g_fov_deg;
 
 double fov_original_deg(double ws_k) {
     return 2.0 * atan(SCREEN_HALF_W / (CAMERA_H * ws_k)) * 180.0 / FOV_PI;
 }
 
-static int fov_h_offset(void) {
-    double k = g_ws_k > 0 ? g_ws_k : 1.0;
-    int deg = g_fov_deg > FOV_MAX_DEG ? FOV_MAX_DEG : g_fov_deg;
-    if (deg <= fov_original_deg(k))
-        return 0;
-    double h = SCREEN_HALF_W / (k * tan(deg * FOV_PI / 360.0));
-    return (int)lround(h - CAMERA_H);
-}
+
 
 void ALIEN_8001EEC0__orig(CPU *c);
 void ALIEN_8001EEC0(CPU *c) {
-    mem_w16(CAMERA_H_OFFSET, (uint16_t)(int16_t)fov_h_offset());
+    mem_w16(CAMERA_H_OFFSET, 0);
     ALIEN_8001EEC0__orig(c);
 }
 
 void ALIEN_80020848__orig(CPU *c);
 void ALIEN_80020848(CPU *c) {
-    /* the offset this frame's H was set up with */
-    int32_t off = (int16_t)mem_r16(CAMERA_H_OFFSET);
-    uint32_t h = gte_read_ctrl(c, 26);
-    if (off)
-        gte_write_ctrl(c, 26, (uint32_t)((int32_t)h - off));
+    bool previous=g_projection_weapon;
+    g_projection_weapon=true;
     ALIEN_80020848__orig(c);
-    if (off)
-        gte_write_ctrl(c, 26, h);
+    g_projection_weapon=previous;
 }
 
 /* Widescreen HUD. The renderer squashes overlays around the middle of the
@@ -576,53 +556,29 @@ void ALIEN_80020848(CPU *c) {
 #define CROSSHAIR_X_GP 16856       /* smoothed x of the projected aim point */
 #define TRACKER_DOWN   4           /* bottom level with the ammo panel's, y 224 */
 
-static void shift_packets(uint32_t from, uint32_t to, int left_dx, int right_dx, int dy) {
-    for (uint32_t p = from; p < to; p += ((mem_r32(p) >> 24) + 1) * 4) {
-        uint32_t cmd = (mem_r32(p + 4) >> 24) & 0xFC;
-        if (cmd != POLY_FT4 && cmd != LINE_F2)
-            continue;
-        bool quad = cmd == POLY_FT4;
-        int dx = (int16_t)mem_r32(p + 8) < HUD_MIDDLE ? left_dx : right_dx;
-        for (int i = 0; i < (quad ? 4 : 2); i++) {
-            uint32_t a = p + 8 + (uint32_t)i * (quad ? 8 : 4), xy = mem_r32(a);
-            mem_w32(a, ((xy + ((uint32_t)dy << 16)) & 0xFFFF0000u) |
-                           ((xy + (uint32_t)dx) & 0xFFFFu));
-        }
-    }
-}
-
-/* run a HUD routine and send what it drew to the nearest screen edge */
-static void draw_at_edges(CPU *c, void (*draw)(CPU *), int dy) {
-    uint32_t from = mem_r32(PACKET_PTR);
-    draw(c);
-    if (!g_ws_wide_display)
-        return;
-    float k = g_ws_k;
-    int left = (int)lroundf(-HUD_MIDDLE * (1.0f - k) / k);
-    int right = (int)lroundf((DISPLAY_W - HUD_MIDDLE) / k - HUD_MIDDLE);
-    shift_packets(from, mem_r32(PACKET_PTR), left, right, dy);
-}
-
 void ALIEN_80033A9C__orig(CPU *c);
 void ALIEN_80033A9C(CPU *c) {
     automap_game_frame();
-    draw_at_edges(c, ALIEN_80033A9C__orig, 0);
+    uint32_t start=mem_r32(0x1F800044u);
+    ALIEN_80033A9C__orig(c);
+    hud_tag_range(start,mem_r32(0x1F800044u),false,0,0);
 }
 
 void ALIEN_800343FC__orig(CPU *c);
-void ALIEN_800343FC(CPU *c) { draw_at_edges(c, ALIEN_800343FC__orig, TRACKER_DOWN); }
+void ALIEN_800343FC(CPU*c) {
+    uint32_t start=mem_r32(0x1f800044);
+    ALIEN_800343FC__orig(c);
+    hud_tag_radar(start,mem_r32(0x1f800044));
+}
 
 /* The crosshair is at a GTE projection, already wide, so only its shape may be
  * squashed: the shift cancels what the squash does to its position. */
 void ALIEN_80034A50__orig(CPU *c);
 void ALIEN_80034A50(CPU *c) {
-    uint32_t from = mem_r32(PACKET_PTR);
+    uint32_t start=mem_r32(0x1F800044u);
     ALIEN_80034A50__orig(c);
-    if (!g_ws_wide_display)
-        return;
-    int x = (int16_t)mem_r16(c->r[28] + CROSSHAIR_X_GP);
-    int dx = (int)lroundf((float)(x - HUD_MIDDLE) * (1.0f - g_ws_k) / g_ws_k);
-    shift_packets(from, mem_r32(PACKET_PTR), dx, dx, 0);
+    hud_tag_range(start,mem_r32(0x1F800044u),true,
+        (int16_t)mem_r16(c->r[28]+0x41D8u),(int16_t)mem_r16(c->r[28]+0x41DAu));
 }
 
 /* Enemy leaps. A leap starts with a push (obj+0x50, fading by 0.9 per vblank) on
@@ -720,3 +676,9 @@ void ALIEN_80080FE4(CPU *c) {
     if (every_other)
         mem_w32(FRAME_STEP, 1);
 }
+
+void ALIEN_8001F4D0__orig(CPU*c);
+void ALIEN_8001F4D0(CPU*c){preview_capture(c,0x8001F4D0u);ALIEN_8001F4D0__orig(c);preview_finish(0x8001F4D0u);}
+
+void ALIEN_8001A7D8__orig(CPU*c);
+void ALIEN_8001A7D8(CPU*c){preview_capture(c,0x8001A7D8u);ALIEN_8001A7D8__orig(c);preview_finish(0x8001A7D8u);}

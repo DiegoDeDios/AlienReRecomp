@@ -126,3 +126,15 @@ void ws_new_frame(void) {
         g_count[g_cur] = 0;
     }
 }
+
+static uint32_t preview_set[2][SET_SIZE],preview_count[2],preview_3d,preview_idle;
+static int preview_cur;static bool preview_wide;
+void ws_preview_begin(void){
+    memcpy(preview_set,g_set,sizeof g_set);memcpy(preview_count,g_count,sizeof g_count);
+    preview_cur=g_cur;preview_3d=g_ws_3d_count;preview_idle=g_idle;preview_wide=g_ws_wide_display;
+    memset(g_set,0xff,sizeof g_set);memset(g_count,0,sizeof g_count);g_ws_3d_count=0;
+}
+void ws_preview_end(void){
+    memcpy(g_set,preview_set,sizeof g_set);memcpy(g_count,preview_count,sizeof g_count);
+    g_cur=preview_cur;g_ws_3d_count=preview_3d;g_idle=preview_idle;g_ws_wide_display=preview_wide;
+}

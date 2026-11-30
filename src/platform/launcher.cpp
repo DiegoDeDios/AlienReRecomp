@@ -11,6 +11,7 @@
  * device, where settings apply while playing.
  */
 #include "launcher.h"
+#include "../runtime/hud.h"
 
 #include <cfloat>
 #include <cmath>
@@ -807,26 +808,31 @@ void draw_settings(ImDrawList *dl) {
     }
     ImGui::EndDisabled();
     ImGui::EndDisabled();
-    {
-        /* from the game's own field of view at this aspect ratio up to 100 degrees
-         * (stored as 0 = original, so it follows aspect changes) */
-        float lo = roundf((float)settings_fov_original(c, hw_only));
-        float hi = fmaxf(lo, (float)SETTINGS_FOV_MAX);
-        float v = (float)c->fov > lo ? (float)c->fov : lo;
-        char fmt[32];
-        static char desc[200]; /* shown after this row is drawn (L.desc) */
-        snprintf(fmt, sizeof fmt, v <= lo ? "Original (%%.0f\xc2\xb0)" : "%%.0f\xc2\xb0");
-        snprintf(desc, sizeof desc,
-                 "How much of the scene you see across the screen. The game's own is %.0f\xc2\xb0 "
-                 "at this aspect ratio. The weapon keeps its original framing. Added by this port.",
-                 (double)lo);
-        ImGui::BeginDisabled(hi <= lo);
-        if (slider("Field of view", &v, lo, hi, 1.0f, fmt, desc)) {
-            c->fov = v <= lo ? 0 : (int)v;
-            mark(&c->fov);
-        }
-        ImGui::EndDisabled();
+    int style=c->weapon_fov_stretched?1:0;
+    static const char *const styles[]={"Exact","Streched"};
+    if(choice("Weapon FOV style",&style,styles,2,
+              "EXACT retains the weapon's real 1:1 geometry, giving a flatter appearance. STRECHED follows global FOV, making it look more elongated instead of retaining 1:1 proportions. Both FOV sliders remain active.")) {
+        c->weapon_fov_stretched=style!=0;mark(&c->weapon_fov_stretched);
     }
+    int formula=c->new_fov_formula?1:0;
+    static const char *const formulas[]={"Original","New"};
+    if(choice("FOV formula",&formula,formulas,2,
+              "Original preserves the native anamorphic lens. New normalizes pixel aspect for square-pixel perspective.")) {
+        c->new_fov_formula=formula!=0;mark(&c->new_fov_formula);
+    }
+    if(slider("World FOV",&c->world_fov,PROJECTION_FOV_MIN,PROJECTION_FOV_MAX,1,"%.1f deg",
+              "World camera: horizontal degrees at a 4:3 reference. Wider screens add side vision."))
+        mark(&c->world_fov);
+    if(slider("Weapon FOV",&c->weapon_fov,PROJECTION_FOV_MIN,PROJECTION_FOV_MAX,1,"%.1f deg",
+              "First-person weapon lens, independent from the world. Higher values show a smaller weapon."))
+        mark(&c->weapon_fov);
+    section("HUD");
+    if(slider("Crosshair scale",&c->crosshair_scale,CROSSHAIR_SCALE_MIN,CROSSHAIR_SCALE_MAX,5,"%.0f%%",
+              "100% keeps native reticle size. 0% hides it. Independent of HUD scale; aiming position is unchanged."))mark(&c->crosshair_scale);
+    if(slider("HUD position",&c->hud_position,-100,100,5,"%.0f%%",
+              "0% keeps native 4:3 placement. Positive moves side widgets toward widescreen edges; negative brings them inward."))mark(&c->hud_position);
+    if(slider("HUD scaling",&c->hud_scale,HUD_SCALE_MIN,HUD_SCALE_MAX,5,"%.0f%%",
+              "Scales gameplay widgets, text, icons and radar. Menus retain their original layout."))mark(&c->hud_scale);
     static const char *const scales[] = {"1x (240p)", "2x (480p)", "3x (720p)", "4x (960p)",
                                          "5x (1200p)", "6x (1440p)", "7x (1680p)", "8x (1920p)"};
     int si = c->internal_scale - 1;

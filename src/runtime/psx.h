@@ -240,7 +240,6 @@ extern bool g_infinite_flashlight; /* flashlight battery never runs down */
 void cpu_budget_configure(uint32_t scale);
 void cpu_budget_host_time(uint64_t ns);
 
-extern int g_fov_deg;      /* horizontal field of view on screen, degrees (0 = original) */
 #define FOV_MAX_DEG 100
 /* the game's own horizontal field of view for a widescreen scale (g_ws_k) */
 double fov_original_deg(double ws_k);
@@ -253,3 +252,9 @@ const char *platform_data_dir(void);
 #ifdef __cplusplus
 }
 #endif
+
+uint32_t bios_random_state(void);
+void bios_restore_random_state(uint32_t value);
+uint64_t interp_step_state(void);
+void interp_call(CPU*c,uint32_t address);
+void interp_restore_steps(uint64_t value);

@@ -155,3 +155,19 @@ void pgxp_state(StateIO*s) {
     if(s->error || version!=1 || stride!=sizeof(PgxpVtx)){s->error=true;return;}
     STATE(s,g_gte);STATE(s,g_gpr);STATE(s,g_ram_sh);STATE(s,g_spad_sh);
 }
+
+#include <stdlib.h>
+struct PgxpSnapshot{StateIO archive;};
+bool pgxp_snapshot_take(PgxpSnapshot**p){
+    StateIO next={0};pgxp_state(&next);transform_state(&next);
+    if(next.error){free(next.buf);return false;}
+    if(!*p)*p=calloc(1,sizeof**p);
+    if(!*p){free(next.buf);return false;}
+    free((*p)->archive.buf);(*p)->archive=next;return true;
+}
+void pgxp_snapshot_restore(const PgxpSnapshot*p){
+    if(!p)return;
+    StateIO s=p->archive;s.loading=true;s.pos=0;
+    pgxp_state(&s);transform_state(&s);
+}
+void pgxp_snapshot_free(PgxpSnapshot**p){if(*p){free((*p)->archive.buf);free(*p);*p=NULL;}}

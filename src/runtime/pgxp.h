@@ -76,3 +76,8 @@ void pgxp_registers_save(PgxpRegisters *p);
 void pgxp_registers_restore(const PgxpRegisters *p);
 struct StateIO;
 void pgxp_state(struct StateIO*s);
+
+typedef struct PgxpSnapshot PgxpSnapshot;
+bool pgxp_snapshot_take(PgxpSnapshot**snapshot);
+void pgxp_snapshot_restore(const PgxpSnapshot*snapshot);
+void pgxp_snapshot_free(PgxpSnapshot**snapshot);

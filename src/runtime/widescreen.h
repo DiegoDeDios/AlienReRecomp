@@ -31,3 +31,6 @@ void ws_record(int32_t x, int32_t y);
 bool ws_projected(int32_t x, int32_t y);  /* within +-1 pixel */
 bool ws_projected_exact(int32_t x, int32_t y);
 void ws_new_frame(void);
+
+void ws_preview_begin(void);
+void ws_preview_end(void);

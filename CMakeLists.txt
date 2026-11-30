@@ -84,6 +84,9 @@ set(RUNTIME_SRC
   src/runtime/widescreen.c
   src/runtime/automap.c
   src/runtime/native.c
+  src/runtime/preview.c
+  src/runtime/projection.c
+  src/runtime/hud.c
   src/runtime/pgxp.c
   src/runtime/transform.c
   src/runtime/disc.c
