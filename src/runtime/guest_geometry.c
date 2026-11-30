@@ -4,6 +4,9 @@
 uint32_t guest_geometry_instruction(CPU*c,uint32_t pc,uint32_t w) {
     if(!g_pgxp)return w;
     pc|=0x80000000u;
+    if(pc==0x800A4B7Cu && w==0x01094025u && !(c->r[8]&0xffff0000u) && !(c->r[9]&0xffffu)) {
+        pgxp_billboard_corner(c->r[5],8,c->r[8]|c->r[9]);return w;
+    }
     /* The two world-triangle paths reject the entire face on FLAG<0.
      * Late depth-cue MAC0 overflow does not invalidate its precise vertex
      * positions. Recover that case here, without changing GTE flag reads. */

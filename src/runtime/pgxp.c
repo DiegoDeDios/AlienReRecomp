@@ -152,3 +152,25 @@ bool pgxp_gte_triangle(const uint32_t sxy[3],PgxpVtx out[3]) {
     }
     return true;
 }
+
+bool pgxp_billboard_corner(uint32_t packet,int rd,uint32_t raw) {
+    uint32_t p=packet&0x1fffffffu;
+    if(rd<=0 || rd>=32 || (p&3) || p<4 || p>sizeof g_ram-40)return false;
+    PgxpVtx v[3];
+    for(int i=0;i<3;i++) {
+        uint32_t a=p+8u+8u*(uint32_t)i;
+        if(!pgxp_lookup(a,mem_r32(a),&v[i]) || !isfinite(v[i].x) || !isfinite(v[i].y))return false;
+    }
+    /* This billboard projects three corners at shared Z, then explicitly
+     * joins right X and bottom Y. Fractional matrix terms can leave a small
+     * skew in the unused components; carry the actual component join.
+     * Refuse stale, nonrectangular raw or mixed-domain source shadows. */
+    if(v[0].w<=0 || !isfinite(v[0].w) || (v[0].space!=1 && v[0].space!=2) ||
+       v[0].w!=v[1].w || v[0].w!=v[2].w ||
+       v[0].space!=v[1].space || v[0].space!=v[2].space ||
+       (v[0].raw&0xffff0000u)!=(v[1].raw&0xffff0000u) ||
+       (v[0].raw&0xffffu)!=(v[2].raw&0xffffu) ||
+       raw!=((v[1].raw&0xffffu)|(v[2].raw&0xffff0000u)))return false;
+    PgxpVtx corner=v[1];corner.y=v[2].y;corner.raw=raw;
+    g_gpr[rd]=corner;return true;
+}
