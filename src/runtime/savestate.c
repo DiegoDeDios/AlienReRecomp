@@ -26,9 +26,10 @@
 #include "pgxp.h"
 #include "psx.h"
 #include "savestate.h"
+#include "state_extensions.h"
 
 #define STATE_MAGIC "AR-STATE"
-#define STATE_FORMAT 1
+#define STATE_FORMAT 2
 #define MAX_FRAMES 128
 
 /* ------------------------------------------------------------------ */
@@ -97,7 +98,7 @@ void state_heap(StateIO *s, void **p, size_t *len, size_t *cap, size_t elem) {
         state_io(s, *p, (size_t)n * elem);
 }
 
-static void serialize(StateIO *s) {
+static void serialize(StateIO *s,uint32_t format) {
     cpu_state(s);
     bus_state(s);
     bios_state(s);
@@ -112,6 +113,8 @@ static void serialize(StateIO *s) {
     ws_state(s);
     platform_state(s);
     state_section(s, "END ");
+    if(format>=2)state_extensions(s);
+    else if(s->loading)state_extensions_reset();
 }
 
 /* ------------------------------------------------------------------ */
@@ -288,7 +291,7 @@ static bool try_save(CPU *c) {
     if (!capture_point(c, &h.at, &why) || bios_card_busy())
         return false;
     StateIO s = {0};
-    serialize(&s);
+    serialize(&s,STATE_FORMAT);
     if (s.error) {
         free(s.buf);
         finish(false, "out of memory");
@@ -338,7 +341,7 @@ static const char *check_header(const Header *h, size_t file_size) {
     static char msg[96];
     if (file_size < sizeof *h || memcmp(h->magic, STATE_MAGIC, 8))
         return "not a quick save file";
-    if (h->format != STATE_FORMAT || strncmp(h->version, PORT_VERSION, sizeof h->version)) {
+    if ((h->format != 1 && h->format != STATE_FORMAT) || strncmp(h->version, PORT_VERSION, sizeof h->version)) {
         snprintf(msg, sizeof msg, "made with version %.15s of the port", h->version);
         return msg;
     }
@@ -373,14 +376,19 @@ static bool try_load(CPU *c) {
         return false;
     /* keep the current state to fall back on if the file cannot be read */
     StateIO backup = {0};
-    serialize(&backup);
+    serialize(&backup,STATE_FORMAT);
+    if(backup.error) {
+        free(backup.buf);
+        finish(false,"out of memory before loading");
+        return true;
+    }
     StateIO in = {g_load_buf + sizeof *h, 0, (size_t)h->payload_size, (size_t)h->payload_size,
-                  true, false};
-    serialize(&in);
+                  true, false, false};
+    serialize(&in,h->format);
     bool ok = !in.error && in.pos == in.size && !backup.error;
     if (!ok && !backup.error) {
-        StateIO back = {backup.buf, 0, backup.size, backup.cap, true, false};
-        serialize(&back);
+        StateIO back = {backup.buf, 0, backup.size, backup.cap, true, false, true};
+        serialize(&back,STATE_FORMAT);
     }
     free(backup.buf);
     if (!ok) {
@@ -390,7 +398,6 @@ static bool try_load(CPU *c) {
     }
     c->next_event = sched_next();
     cpu_request_check();
-    pgxp_reset();
     g_state_loads++;
     platform_state_loaded();
     LOGI("state", "loaded %s", g_req_path);
