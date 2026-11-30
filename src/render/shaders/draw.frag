@@ -5,6 +5,7 @@
 layout(location = 0) in vec4 v_col;
 layout(location = 1) in vec2 v_uv;
 layout(location = 2) flat in uvec4 v_info;
+layout(location = 3) flat in vec3 v_depth_plane;
 layout(location = 0) out vec4 o_col;
 layout(set = 2, binding = 0) uniform sampler2D vram;
 layout(set = 3, binding = 0) uniform FUni { float scale; uint pass; uint pad0; uint pad1; } u;
@@ -47,6 +48,15 @@ void main() {
         vec3 t = vec3(float(texel & 31u), float((texel >> 5) & 31u), float((texel >> 10) & 31u)) / 31.0;
         rgb = raw ? t : min(t * v_col.rgb * (255.0 / 128.0), vec3(1.0));
         mask = (stp || setmask) ? 1.0 : 0.0;
+    }
+    // One plane per original triangle, evaluated at the fragment itself.
+    // Coplanar surfaces then compare equal regardless of their tessellation,
+    // so the native submission order resolves decals without a depth bias.
+    gl_FragDepth = gl_FragCoord.z;
+    if (v_info.w != 0u && any(notEqual(v_depth_plane,vec3(0.0)))) {
+        vec2 pixel = gl_FragCoord.xy / u.scale - vec2(0.5);
+        gl_FragDepth = dot(v_depth_plane,vec3(pixel,1.0));
+        if (v_info.w == 2u) gl_FragDepth += 0.5;
     }
     o_col = vec4(rgb, mask);
 }
