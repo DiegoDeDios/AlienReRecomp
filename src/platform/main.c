@@ -30,6 +30,7 @@
 #include "../runtime/widescreen.h"
 #include "discinfo.h"
 #include "launcher.h"
+#include "framerate.h"
 #include "settings.h"
 
 int png_write_rgb(const char *path, const uint8_t *rgb, int w, int h);
@@ -79,6 +80,7 @@ static struct {
 } opt = {.max_frames = -1, .scale = 3.0f, .render_scale = 4, .smooth = true,
        .mouse_sens = 6.0f, .fuzz_from = -1, .aspect = 16.0f / 9.0f};
 
+static FrameRateMeter fps_meter;
 static SDL_Window *g_win;
 static bool g_gpu_ok;
 static SDL_AudioStream *g_audio;
@@ -146,6 +148,7 @@ void platform_state_done(bool save, bool ok, const char *message) {
 static float g_mouse_dx, g_mouse_dy;
 
 void platform_state_loaded(void) {
+    fps_meter=(FrameRateMeter){0};
     /* sound queued from before the load, the pacing clock and mouse motion
      * belong to the old moment */
     if (g_audio)
@@ -504,21 +507,20 @@ const char *platform_data_dir(void) {
 bool platform_should_quit(void) { return g_quit; }
 
 /* game frame rate = display buffer flips per second of emulated time */
+
 static void fps_tick(void) {
-    static uint64_t last_flips;
-    static long last_frame;
-    if (g_frame - last_frame < 60)
-        return;
-    double fps = (double)(g_gpu_flip_counter - last_flips) * 59.82 /
-                 (double)(g_frame - last_frame);
-    last_flips = g_gpu_flip_counter;
-    last_frame = g_frame;
-    if (opt.headless) {
-        LOGI("fps", "frame %ld: game %.1f fps", g_frame, fps);
+    bool first=!fps_meter.started;
+    bool sampled=framerate_sample(&fps_meter,SDL_GetTicksNS(),g_gpu_flip_counter);
+    if(!first && !sampled)return;
+    double fps=sampled?fps_meter.fps:-1;
+    if(opt.headless) {
+        if(sampled)LOGI("fps","frame %ld: game %.1f fps",g_frame,fps);
     } else {
-        char t[96];
-        snprintf(t, sizeof t, "Alien Resurrection - %.0f fps", fps);
-        SDL_SetWindowTitle(g_win, t);
+        overlay_framerate(g_win,render_gpu_device(),render_window_format(),true,fps);
+        if(sampled) {
+            char title[96];snprintf(title,sizeof title,"Alien Resurrection - %.1f fps",fps);
+            SDL_SetWindowTitle(g_win,title);
+        }
     }
 }
 
@@ -575,6 +577,8 @@ static void apply_live(void) {
     }
     if (c->show_fps != a->show_fps) {
         opt.show_fps = c->show_fps;
+        fps_meter=(FrameRateMeter){0};
+        overlay_framerate(g_win,render_gpu_device(),render_window_format(),c->show_fps,-1);
         if (!c->show_fps)
             SDL_SetWindowTitle(g_win, "Alien Resurrection");
         LOGI("overlay", "frame rate display %s", c->show_fps ? "on" : "off");
@@ -872,6 +876,7 @@ static void run_overlay(void) {
             next = now;
     }
     overlay_close();
+    fps_meter=(FrameRateMeter){0};
     render_set_overlay(NULL);
     render_hold_display_aspect(false);
     if (result == OVERLAY_QUIT) {
@@ -1100,7 +1105,7 @@ static void parse_args(int argc, char **argv) {
                    "  --renderer sw   software renderer\n"
                    "  --sharp         nearest-neighbour scaling to the window\n"
                    "  --no-vsync      present immediately (may tear, lowest latency)\n"
-                   "  --show-fps      show the game's frame rate in the window title\n"
+                   "  --show-fps      show wall-clock game FPS on the image and window title\n"
                    "  --no-pgxp       original integer geometry and affine textures\n"
 #ifndef __APPLE__
                    "  --gpu-driver API  auto (default), vulkan or direct3d12\n"
