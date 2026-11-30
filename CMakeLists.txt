@@ -89,6 +89,7 @@ set(RUNTIME_SRC
   src/runtime/disc.c
   src/runtime/memcard.c
   src/runtime/savestate.c
+  src/runtime/state_extensions.c
   src/hw/dma.c
   src/hw/timers.c
   src/hw/gpu.c

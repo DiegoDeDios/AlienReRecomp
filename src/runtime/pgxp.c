@@ -148,3 +148,10 @@ void pgxp_registers_restore(const PgxpRegisters *p) {
     memcpy(g_gpr,p->gpr,sizeof g_gpr);memcpy(g_gte,p->gte,sizeof g_gte);
     transform_registers_restore(&p->transform);
 }
+
+#include "savestate.h"
+void pgxp_state(StateIO*s) {
+    uint32_t version=1,stride=sizeof(PgxpVtx);STATE(s,version);STATE(s,stride);
+    if(s->error || version!=1 || stride!=sizeof(PgxpVtx)){s->error=true;return;}
+    STATE(s,g_gte);STATE(s,g_gpr);STATE(s,g_ram_sh);STATE(s,g_spad_sh);
+}

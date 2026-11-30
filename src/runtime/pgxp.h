@@ -74,3 +74,5 @@ typedef struct PgxpRegisters {
 } PgxpRegisters;
 void pgxp_registers_save(PgxpRegisters *p);
 void pgxp_registers_restore(const PgxpRegisters *p);
+struct StateIO;
+void pgxp_state(struct StateIO*s);

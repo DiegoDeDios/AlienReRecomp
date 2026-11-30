@@ -24,6 +24,7 @@ typedef struct StateIO {
     size_t pos, size, cap;
     bool loading;
     bool error;
+    bool rollback; /* internal restoration of a failed load, not a user quickload */
 } StateIO;
 
 /* copy n bytes between p and the state (direction from s->loading) */

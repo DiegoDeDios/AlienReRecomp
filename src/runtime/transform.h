@@ -19,3 +19,5 @@ double transform_memory16(uint32_t address);
 double transform_memory32(uint32_t address);
 void transform_memory_set16(uint32_t address,double value);
 void transform_memory_set32(uint32_t address,double value);
+struct StateIO;
+void transform_state(struct StateIO*s);

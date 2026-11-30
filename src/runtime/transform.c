@@ -245,3 +245,10 @@ void transform_commit(uint32_t pc,uint32_t w,int reg,uint32_t raw) {
     known|=op==0 && fn==3 && sa==12 && (pc&0x1fffffff)>=0x30a60 && (pc&0x1fffffff)<=0x30a68;
     if(!known || t_gpr[reg].raw!=raw) t_gpr[reg].valid=false;
 }
+
+#include "savestate.h"
+void transform_state(StateIO*s) {
+    uint32_t version=1,stride=sizeof(TransformWord);STATE(s,version);STATE(s,stride);
+    if(s->error || version!=1 || stride!=sizeof(TransformWord)){s->error=true;return;}
+    STATE(s,t_gpr);STATE(s,t_data);STATE(s,t_ctrl);STATE(s,t_ram);STATE(s,t_scratch);
+}
