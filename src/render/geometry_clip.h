@@ -15,3 +15,4 @@ typedef struct GeometryVertex {
 int geometry_clip_triangle(const GeometryVertex in[3],
                            double left, double top, double right, double bottom,
                            GeometryVertex out[GEOMETRY_CLIP_CAPACITY]);
+int geometry_clip_line(const GeometryVertex in[2],double left,double top,double right,double bottom,GeometryVertex out[2]);

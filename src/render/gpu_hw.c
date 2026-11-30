@@ -721,6 +721,47 @@ static void hw_rect(const GpuState *s, const GVtx *v, int w, int h,
 
 static void hw_line(const GpuState *s, const GVtx *a, const GVtx *b,
                     uint32_t flags) {
+    if(a->tracked && b->tracked && a->space==b->space &&
+       a->space==1) {
+        /* Rain/particle segments already carry two GTE projections. Keep
+         * their depth, clip before division and expand only their coverage.
+         * Ordinary UI lines retain the native inclusive-pixel path below. */
+        const GVtx *v[2]={a,b};GeometryVertex in[2],ends[2];
+        for(int i=0;i<2;i++) {
+            const GVtx *c=(flags&PRIM_SHADED)?v[i]:a;
+            in[i]=(GeometryVertex){.hx=v[i]->hx,.hy=v[i]->hy,.z=v[i]->hw,
+                .r=c->r,.g=c->g,.b=c->b};
+        }
+        if(!geometry_clip_line(in,s->area_x1-1.0,s->area_y1-1.0,
+                               s->area_x2+2.0,s->area_y2+2.0,ends))return;
+        double x[2],y[2];
+        for(int i=0;i<2;i++){x[i]=ends[i].hx/ends[i].z+0.5;y[i]=ends[i].hy/ends[i].z+0.5;}
+        double dx=x[1]-x[0],dy=y[1]-y[0];
+        if(dx==0 && dy==0) {
+            /* A segment along the view ray covers a point. Its nearest
+             * endpoint owns visibility; do not invent an average depth. */
+            if(ends[1].z<ends[0].z)ends[0]=ends[1];else ends[1]=ends[0];
+            x[0]-=0.5;x[1]-=0.5; /* centre its one-pixel footprint */
+        }
+        double ox,oy;
+        if(fabs(dx)>=fabs(dy)) {
+            ox=0;oy=0.5;if(dx>=0)x[1]+=1;else x[0]+=1;
+        } else {
+            ox=0.5;oy=0;if(dy>=0)y[1]+=1;else y[0]+=1;
+        }
+        const int end[6]={0,1,0,1,1,0};
+        const double px[6]={x[0]-ox,x[1]-ox,x[0]+ox,x[1]-ox,x[1]+ox,x[0]+ox};
+        const double py[6]={y[0]-oy,y[1]-oy,y[0]+oy,y[1]-oy,y[1]+oy,y[0]+oy};
+        HwVertex q[6]={0};uint32_t info=make_info0(s->tpage,flags&~(uint32_t)PRIM_TEXTURED,s);
+        for(int i=0;i<6;i++) {
+            const GeometryVertex *p=&ends[end[i]];
+            q[i].x=(float)px[i];q[i].y=(float)py[i];q[i].w=(float)(p->z/64.0);
+            q[i].r=(uint8_t)lround(p->r);q[i].g=(uint8_t)lround(p->g);
+            q[i].b=(uint8_t)lround(p->b);q[i].a=255;
+            q[i].info[0]=info;q[i].info[3]=a->space;
+        }
+        emit(q,6,flags&~(uint32_t)PRIM_TEXTURED,s->tpage,s);return;
+    }
     int dx = b->x - a->x, dy = b->y - a->y;
     if (abs(dx) >= span_limit_x(flags) || abs(dy) >= 512)
         return;

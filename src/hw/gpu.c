@@ -367,18 +367,32 @@ static bool g_line_shaded;
 static bool g_line_have_color;
 static GVtx g_line_pending_color;
 
+static void unpack_line_xy(uint32_t word,uint32_t address,GVtx *v) {
+    v->precise=v->tracked=false;
+    if(g_pgxp) {
+        PgxpVtx p;
+        if(pgxp_lookup(address,word,&p)) {
+            v->tracked=true;v->precise=true;v->space=p.space==2?2:1;
+            v->hx=p.x+(double)S.off_x*p.w;v->hy=p.y+(double)S.off_y*p.w;
+            v->hw=p.w;v->fz=(float)p.w;
+            v->fx=p.w>=1?(float)(v->hx/p.w):0;v->fy=p.w>=1?(float)(v->hy/p.w):0;
+        }
+    }
+    unpack_xy(word,v);
+}
+
 static void draw_line_cmd(const uint32_t *w) {
     uint32_t cmd = w[0] >> 24;
     bool shaded = (cmd >> 4) & 1;
     GVtx a = {0}, b = {0};
     unpack_color(w[0], &a);
-    unpack_xy(w[1], &a);
+    unpack_line_xy(w[1],g_fifo_addr[1], &a);
     if (shaded) {
         unpack_color(w[2], &b);
-        unpack_xy(w[3], &b);
+        unpack_line_xy(w[3],g_fifo_addr[3], &b);
     } else {
         b.r = a.r, b.g = a.g, b.b = a.b;
-        unpack_xy(w[2], &b);
+        unpack_line_xy(w[2],g_fifo_addr[2], &b);
     }
     a.u = a.v = b.u = b.v = 0;
     uint32_t flags = (shaded ? PRIM_SHADED : 0) | ((cmd & 2) ? PRIM_SEMI : 0);
@@ -555,7 +569,7 @@ void gpu_write_gp0(uint32_t v) {
             b = g_line_pending_color;
         else
             b.r = g_line_last.r, b.g = g_line_last.g, b.b = g_line_last.b;
-        unpack_xy(v, &b);
+        unpack_line_xy(v,g_gp0_src,&b);
         b.u = b.v = 0;
         g_gpu_backend->line(&S, &g_line_last, &b, g_line_flags);
         g_line_last = b;

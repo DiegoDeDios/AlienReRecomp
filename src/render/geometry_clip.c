@@ -77,3 +77,23 @@ int geometry_clip_triangle(const GeometryVertex in[3],
     memcpy(out, buf[src], sizeof(*out) * (size_t)n);
     return n;
 }
+
+int geometry_clip_line(const GeometryVertex in[2],double left,double top,
+                       double right,double bottom,GeometryVertex out[2]) {
+    if(!(left<right && top<bottom))return 0;
+    for(int i=0;i<2;i++) {
+        const GeometryVertex *v=&in[i];
+        if(!isfinite(v->hx) || !isfinite(v->hy) || !isfinite(v->z) ||
+           !isfinite(v->u) || !isfinite(v->v) || !isfinite(v->r) ||
+           !isfinite(v->g) || !isfinite(v->b))return 0;
+    }
+    GeometryVertex ends[2]={in[0],in[1]};
+    const double bounds[5]={GEOMETRY_NEAR,left,right,top,bottom};
+    for(int plane=0;plane<5;plane++) {
+        bool a=distance(&ends[0],plane,bounds[plane])>=0;
+        bool b=distance(&ends[1],plane,bounds[plane])>=0;
+        if(!a && !b)return 0;
+        if(a!=b)ends[a?1:0]=intersect(&ends[0],&ends[1],plane,bounds[plane]);
+    }
+    memcpy(out,ends,sizeof ends);return 2;
+}
