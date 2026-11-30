@@ -49,6 +49,7 @@ typedef struct {
     uint32_t first, count;
     int blend;      /* -1 none, 0..3 semi mode */
     int depth;      /* 0 disabled, 1 opaque write, 2 translucent read */
+    bool geometry; /* ordering domain independent of precise depth */
     uint32_t pass;  /* 0 all, 1 opaque texels, 2 stp texels */
     int sx, sy, sw, sh; /* scissor in native pixels */
     int image;          /* replacement image + 1, 0 = game textures */
@@ -353,12 +354,13 @@ static void flush_draws(void) {
     SDL_GPUColorTargetInfo ct = {.texture = H.vram,
                                  .load_op = SDL_GPU_LOADOP_LOAD,
                                  .store_op = SDL_GPU_STOREOP_STORE};
-    SDL_GPUDepthStencilTargetInfo dt={.texture=H.depth,.clear_depth=0,
-        .load_op=H.depth_clear?SDL_GPU_LOADOP_CLEAR:SDL_GPU_LOADOP_LOAD,
-        .store_op=SDL_GPU_STOREOP_STORE,.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE,
-        .stencil_store_op=SDL_GPU_STOREOP_DONT_CARE};
+    SDL_GPUDepthStencilTargetInfo dt = {.texture = H.depth, .clear_depth = 0.0f,
+        .load_op = H.depth_clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD,
+        .store_op = SDL_GPU_STOREOP_STORE,
+        .stencil_load_op = SDL_GPU_LOADOP_DONT_CARE,
+        .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE};
     SDL_GPURenderPass *rp = SDL_BeginGPURenderPass(H.cmd, &ct, 1, &dt);
-    H.depth_clear=false;
+    H.depth_clear = false;
     SDL_GPUBufferBinding vb = {H.vbuf, at};
     SDL_BindGPUVertexBuffers(rp, 0, &vb, 1);
     SDL_GPUTextureSamplerBinding ts = {H.vram_read, H.nearest};
@@ -367,23 +369,36 @@ static void flush_draws(void) {
     SDL_PushGPUVertexUniformData(H.cmd, 0, vuni, sizeof vuni);
     SDL_GPUViewport vp = {0, 0, 1024.0f * H.S, 512.0f * H.S, 0, 1};
     SDL_SetGPUViewport(rp, &vp);
-    int cur_blend = -2,cur_depth=-1;
+    int cur_blend = -2, cur_depth = -1;
     uint32_t cur_pass = 99;
-    for (uint32_t i = 0; i < H.ndraws; i++) {
+    /* Preserve authored 2D order. Within a tracked geometry batch, render
+     * fully opaque primitives first. Keep BOTH passes of each mixed opaque/STP
+     * primitive in authored order: separating its opaque texels from its STP
+     * texels changes overlapping decals when a texture upload splits a batch.
+     * Untracked world particles remain in this domain, rather than splitting
+     * it according to whether their depth happened to be recoverable.
+     * Transparent holes still never write depth. */
+    for (uint32_t begin = 0; begin < H.ndraws;) {
+      uint32_t end = begin + 1;
+      bool geometry = H.draws[begin].geometry;
+      if(geometry)while(end < H.ndraws && H.draws[end].geometry)end++;
+      for(int phase = 0; phase < (geometry ? 2 : 1); phase++)
+       for (uint32_t i = begin; i < end; i++) {
         DrawCmd *d = &H.draws[i];
-        if (d->image) {
-            SDL_BindGPUGraphicsPipeline(rp, H.image_pipe);
-            SDL_GPUTextureSamplerBinding is = {H.images[d->image - 1], H.image_sampler};
-            SDL_BindGPUFragmentSamplers(rp, 0, &is, 1);
-            SDL_Rect isc = {d->sx * H.S, d->sy * H.S, d->sw * H.S, d->sh * H.S};
-            SDL_SetGPUScissor(rp, &isc);
-            SDL_DrawGPUPrimitives(rp, d->count, 1, d->first, 0);
-            SDL_BindGPUFragmentSamplers(rp, 0, &ts, 1);
-            cur_blend = -2;cur_depth=-1;
+        bool ordered = d->blend >= 0 || d->pass == 1;
+        if(geometry && ordered != (phase == 1))continue;
+        if(d->image) {
+            SDL_BindGPUGraphicsPipeline(rp,H.image_pipe);
+            SDL_GPUTextureSamplerBinding image={H.images[d->image-1],H.image_sampler};
+            SDL_BindGPUFragmentSamplers(rp,0,&image,1);
+            SDL_Rect sc={d->sx*H.S,d->sy*H.S,d->sw*H.S,d->sh*H.S};SDL_SetGPUScissor(rp,&sc);
+            SDL_DrawGPUPrimitives(rp,d->count,1,d->first,0);
+            SDL_BindGPUFragmentSamplers(rp,0,&ts,1);cur_blend=-2;cur_depth=-1;cur_pass=99;
             continue;
         }
         if (d->blend != cur_blend || d->depth != cur_depth) {
             SDL_BindGPUGraphicsPipeline(rp, H.draw_pipe[d->depth][d->blend + 1]);
+            cur_depth = d->depth;
             if (d->blend == 0) {
                 SDL_FColor k = {0.5f, 0.5f, 0.5f, 0.5f};
                 SDL_SetGPUBlendConstants(rp, k);
@@ -391,7 +406,7 @@ static void flush_draws(void) {
                 SDL_FColor k = {0.25f, 0.25f, 0.25f, 0.25f};
                 SDL_SetGPUBlendConstants(rp, k);
             }
-            cur_blend = d->blend;cur_depth=d->depth;
+            cur_blend = d->blend;
         }
         if (d->pass != cur_pass) {
             uint32_t funi[4];
@@ -405,6 +420,8 @@ static void flush_draws(void) {
         SDL_Rect sc = {d->sx * H.S, d->sy * H.S, d->sw * H.S, d->sh * H.S};
         SDL_SetGPUScissor(rp, &sc);
         SDL_DrawGPUPrimitives(rp, d->count, 1, d->first, 0);
+       }
+      begin = end;
     }
     SDL_EndGPURenderPass(rp);
     H.ndraws = 0;
@@ -457,7 +474,7 @@ static void before_textured(const GpuState *s, uint16_t tpage, uint16_t clut,
         refresh_read();
 }
 
-static void push_draw(int blend, uint32_t pass, uint32_t first, uint32_t count,int depth,
+static void push_draw(int blend, uint32_t pass, uint32_t first, uint32_t count, int depth, bool geometry,
                       const GpuState *s) {
     int sx = s->area_x1, sy = s->area_y1;
     int sw = s->area_x2 - s->area_x1 + 1, sh = s->area_y2 - s->area_y1 + 1;
@@ -465,7 +482,7 @@ static void push_draw(int blend, uint32_t pass, uint32_t first, uint32_t count,i
         return;
     if (H.ndraws) {
         DrawCmd *l = &H.draws[H.ndraws - 1];
-        if (!l->image && l->depth==depth && l->blend == blend && l->pass == pass && l->sx == sx && l->sy == sy &&
+        if (!l->image && l->geometry == geometry && l->depth == depth && l->blend == blend && l->pass == pass && l->sx == sx && l->sy == sy &&
             l->sw == sw && l->sh == sh && l->first + l->count == first) {
             l->count += count;
             return;
@@ -473,7 +490,8 @@ static void push_draw(int blend, uint32_t pass, uint32_t first, uint32_t count,i
     }
     if (H.ndraws >= MAX_DRAWS)
         flush_draws();
-    H.draws[H.ndraws++] = (DrawCmd){.first=first,.count=count,.blend=blend,.depth=depth,.pass=pass,.sx=sx,.sy=sy,.sw=sw,.sh=sh,.image=0};
+    H.draws[H.ndraws++] = (DrawCmd){.first=first,.count=count,.depth=depth,.geometry=geometry,
+        .blend=blend,.pass=pass,.sx=sx,.sy=sy,.sw=sw,.sh=sh};
 }
 
 static uint32_t make_info0(uint16_t tpage, uint32_t flags, const GpuState *s) {
@@ -498,6 +516,7 @@ static void emit(const HwVertex *v, int n, uint32_t flags, uint16_t tpage,
         flush_draws();H.depth_frame=g_gpu_frame_counter;H.depth_clear=true;
     }
     int depth=v[0].info[3]?1:0;
+    bool geometry=depth!=0 || (flags&PRIM_WORLD_ORDER)!=0;
     if (H.nverts + (uint32_t)n * 2 > MAX_VERTS)
         flush_draws();
     /* bounding box; clipped near-camera geometry can lie far outside VRAM */
@@ -519,12 +538,12 @@ static void emit(const HwVertex *v, int n, uint32_t flags, uint16_t tpage,
     H.nverts += (uint32_t)n;
     int mode = (tpage >> 5) & 3;
     if (!(flags & PRIM_SEMI)) {
-        push_draw(-1, 0, first, (uint32_t)n, depth, s);
+        push_draw(-1, 0, first, (uint32_t)n, depth, geometry, s);
     } else if (flags & PRIM_TEXTURED) {
-        push_draw(-1, 1, first, (uint32_t)n, depth, s);
-        push_draw(mode, 2, first, (uint32_t)n, depth?2:0, s);
+        push_draw(-1, 1, first, (uint32_t)n, depth, geometry, s);
+        push_draw(mode, 2, first, (uint32_t)n, depth?2:0, geometry, s);
     } else {
-        push_draw(mode, 0, first, (uint32_t)n, depth?2:0, s);
+        push_draw(mode, 0, first, (uint32_t)n, depth?2:0, geometry, s);
     }
     mark_dirty(x1, y1, x2, y2);
 }
