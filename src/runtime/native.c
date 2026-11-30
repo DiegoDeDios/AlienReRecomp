@@ -6,6 +6,7 @@
 #include <stdlib.h>
 
 #include "camera.h"
+#include "sound_loops.h"
 #include "enemy_damage.h"
 #include "pgxp.h"
 #include "psx.h"
@@ -719,4 +720,26 @@ void ALIEN_80080FE4(CPU *c) {
     light_update_limited(c);
     if (every_other)
         mem_w32(FRAME_STEP, 1);
+}
+
+void ALIEN_80028E6C__orig(CPU *c);
+void ALIEN_80028E6C(CPU *c) {
+    uint8_t stale[96];
+    unsigned count=0;
+    if(c->r[4]==mem_r32(c->r[28]+280))
+        count=sound_loop_duplicates(c->r[4],stale);
+    if(count) {
+        CPU saved=*c;PgxpRegisters precision;
+        pgxp_registers_save(&precision);
+        for(unsigned i=0;i<count;i++) {
+            c->r[4]=0;c->r[5]=stale[i];
+            guest_call(c,0x8002c610);
+        }
+        /* Restore caller registers, but retain elapsed guest time and any
+         * hardware events/interrupts serviced by the cancellation calls. */
+        memcpy(c->r,saved.r,sizeof c->r);
+        c->hi=saved.hi;c->lo=saved.lo;c->pc=saved.pc;c->gte=saved.gte;
+        pgxp_registers_restore(&precision);
+    }
+    ALIEN_80028E6C__orig(c);
 }
