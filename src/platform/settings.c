@@ -115,7 +115,7 @@ const struct StickCurve g_stick_curves[STICK_CURVES] = {
 
 void settings_defaults(Settings *s) {
     memset(s, 0, sizeof *s);
-    s->hud_scale=100;
+    s->hud_scale=s->crosshair_scale=100;
     s->skip_intro = false;
     s->widescreen = true;
     s->aspect_w = 16, s->aspect_h = 9;
@@ -336,7 +336,8 @@ bool settings_load(Settings *s, const char *path) {
                      (!strcmp(v, "auto") || !strcmp(v, "vulkan") || !strcmp(v, "direct3d12")))
                 snprintf(s->gpu_driver, sizeof s->gpu_driver, "%s", v);
         } else if (!strcmp(sect,"hud")) {
-            if(!strcmp(k,"scale"))s->hud_scale=hud_setting(strtof(v,NULL),HUD_SCALE_MIN,HUD_SCALE_MAX,100);
+            if(!strcmp(k,"crosshair_scale"))s->crosshair_scale=hud_setting(strtof(v,NULL),CROSSHAIR_SCALE_MIN,CROSSHAIR_SCALE_MAX,100);
+            else if(!strcmp(k,"scale"))s->hud_scale=hud_setting(strtof(v,NULL),HUD_SCALE_MIN,HUD_SCALE_MAX,100);
             else if(!strcmp(k,"position"))s->hud_position=hud_setting(strtof(v,NULL),-100,100,0);
         } else if (!strcmp(sect, "gameplay")) {
             if (!strcmp(k, "sprint")) s->sprint = parse_bool(v);
@@ -405,7 +406,7 @@ bool settings_save(const Settings *s, const char *path) {
             tf[s->widescreen], s->aspect_w, s->aspect_h, fov, s->internal_scale,
             tf[s->pgxp], tf[s->hd_textures], tf[s->vsync], tf[s->smooth], tf[s->fullscreen], tf[s->show_fps],
             s->gpu_driver);
-    fprintf(f,"[hud]\nscale = %.2f\nposition = %.2f\n\n",(double)s->hud_scale,(double)s->hud_position);
+    fprintf(f,"[hud]\nscale = %.2f\nposition = %.2f\ncrosshair_scale = %.2f\n\n",(double)s->hud_scale,(double)s->hud_position,(double)s->crosshair_scale);
     fprintf(f, "[gameplay]\nsprint = %s\nsprint_speed = %d\ninfinite_flashlight = %s\n"
                "quick_save = %s\ncpu_speed = %d\n\n",
             tf[s->sprint], s->sprint_pct, tf[s->infinite_flashlight], tf[s->quick_save],

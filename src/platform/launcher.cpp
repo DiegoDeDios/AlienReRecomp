@@ -829,6 +829,8 @@ void draw_settings(ImDrawList *dl) {
         ImGui::EndDisabled();
     }
     section("HUD");
+    if(slider("Crosshair scale",&c->crosshair_scale,CROSSHAIR_SCALE_MIN,CROSSHAIR_SCALE_MAX,5,"%.0f%%",
+              "100% keeps native reticle size. 0% hides it. Independent of HUD scale; aiming position is unchanged."))mark(&c->crosshair_scale);
     if(slider("HUD position",&c->hud_position,-100,100,5,"%.0f%%",
               "0% keeps native 4:3 placement. Positive moves side widgets toward widescreen edges; negative brings them inward."))mark(&c->hud_position);
     if(slider("HUD scaling",&c->hud_scale,HUD_SCALE_MIN,HUD_SCALE_MAX,5,"%.0f%%",

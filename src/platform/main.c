@@ -566,7 +566,7 @@ static void apply_live(void) {
         else
             LOGI("overlay", "widescreen off (4:3)");
     }
-    if(c->hud_scale!=a->hud_scale || c->hud_position!=a->hud_position)hud_configure(c->hud_scale,c->hud_position,100);
+    if(c->hud_scale!=a->hud_scale || c->hud_position!=a->hud_position || c->crosshair_scale!=a->crosshair_scale)hud_configure(c->hud_scale,c->hud_position,c->crosshair_scale);
     if (c->smooth != a->smooth) {
         opt.smooth = c->smooth;
         render_set_smooth(c->smooth);
@@ -578,7 +578,7 @@ static void apply_live(void) {
     }
     if (c->show_fps != a->show_fps) {
         opt.show_fps = c->show_fps;
-    hud_configure(c->hud_scale,c->hud_position,100);
+    hud_configure(c->hud_scale,c->hud_position,c->crosshair_scale);
         if (!c->show_fps)
             SDL_SetWindowTitle(g_win, "Alien Resurrection");
         LOGI("overlay", "frame rate display %s", c->show_fps ? "on" : "off");
@@ -1353,7 +1353,7 @@ static void apply_settings(const Settings *c) {
     opt.no_vsync = !c->vsync;
     opt.smooth = c->smooth;
     opt.show_fps = c->show_fps;
-    hud_configure(c->hud_scale,c->hud_position,100);
+    hud_configure(c->hud_scale,c->hud_position,c->crosshair_scale);
     opt.mouse_sens = c->mouse_sens;
     g_sprint_pct = c->sprint ? c->sprint_pct : 100;
     g_infinite_flashlight = c->infinite_flashlight;
