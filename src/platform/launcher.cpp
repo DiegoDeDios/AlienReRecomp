@@ -1246,6 +1246,12 @@ bool capture_event(const SDL_Event &e) {
             bind_key((int)e.key.scancode);
         }
         return true;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (col < 2 && e.wheel.y != 0) {
+            float direction=e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-e.wheel.y:e.wheel.y;
+            bind_key(direction > 0 ? BIND_WHEEL_UP : BIND_WHEEL_DOWN);
+        }
+        return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (col < 2 && e.button.button >= 1 && e.button.button <= 5)
             bind_key(BIND_MOUSE + e.button.button);

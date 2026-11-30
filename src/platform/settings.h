@@ -37,6 +37,10 @@ extern const ActionInfo g_actions[ACT_COUNT];
 /* Keyboard/mouse binding codes: 0 = none, 1..511 SDL_Scancode,
  * BIND_MOUSE + n = mouse button n (SDL_BUTTON_LEFT = 1 ...). */
 #define BIND_MOUSE 0x1000
+#define BIND_WHEEL_UP (BIND_MOUSE + 6)
+#define BIND_WHEEL_DOWN (BIND_MOUSE + 7)
+#define INPUT_WHEEL_UP (1u << 5)
+#define INPUT_WHEEL_DOWN (1u << 6)
 #define KEY_SLOTS 2
 /* Controller binding codes: -1 = none, 0.. SDL_GamepadButton,
  * PAD_TRIGGER_L / PAD_TRIGGER_R = analog triggers. */
