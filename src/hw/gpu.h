@@ -49,6 +49,7 @@ enum {
     PRIM_SEMI = 1 << 2,     /* semi-transparent */
     PRIM_RAW = 1 << 3,      /* raw texture (no modulation) */
     /* widescreen classification (see runtime/widescreen.h) */
+    PRIM_UI_ATLAS=1<<14, /* unprojected rectangular UI atlas quad */
     PRIM_WS_2D = 1 << 8,     /* not from the GTE: squash around screen centre */
     PRIM_WS_SPRITE = 1 << 9, /* 2D shape centred on a projected point:
                                 squash around its own centre */
