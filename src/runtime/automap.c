@@ -266,3 +266,15 @@ bool automap_view(AutomapView *view) {
     *view = (AutomapView){g_segs, g_nsegs, x, z};
     return true;
 }
+
+#include "savestate.h"
+void automap_state_reset(void) {
+    memset(g_sections,0,sizeof g_sections);g_nsegs=0;g_slice_id=g_slice_seen=0;
+    g_slice_y=NAN;g_hud_drawn=false;g_hud_age=PLAY_TIMEOUT;
+}
+void automap_state(StateIO*s) {
+    uint32_t version=1;STATE(s,version);
+    if(s->error || version!=1){s->error=true;return;}
+    STATE(s,g_sections);
+    if(s->loading){g_nsegs=0;g_slice_id=g_slice_seen=0;g_slice_y=NAN;g_hud_drawn=false;g_hud_age=PLAY_TIMEOUT;}
+}
