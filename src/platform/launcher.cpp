@@ -11,6 +11,7 @@
  * device, where settings apply while playing.
  */
 #include "launcher.h"
+#include "../runtime/hud.h"
 
 #include <cfloat>
 #include <cmath>
@@ -827,6 +828,11 @@ void draw_settings(ImDrawList *dl) {
         }
         ImGui::EndDisabled();
     }
+    section("HUD");
+    if(slider("HUD position",&c->hud_position,-100,100,5,"%.0f%%",
+              "0% keeps native 4:3 placement. Positive moves side widgets toward widescreen edges; negative brings them inward."))mark(&c->hud_position);
+    if(slider("HUD scaling",&c->hud_scale,HUD_SCALE_MIN,HUD_SCALE_MAX,5,"%.0f%%",
+              "Scales gameplay widgets, text, icons and radar. Menus retain their original layout."))mark(&c->hud_scale);
     static const char *const scales[] = {"1x (240p)", "2x (480p)", "3x (720p)", "4x (960p)",
                                          "5x (1200p)", "6x (1440p)", "7x (1680p)", "8x (1920p)"};
     int si = c->internal_scale - 1;

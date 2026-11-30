@@ -7,6 +7,7 @@
 
 #include "gpu.h"
 #include "pgxp.h"
+#include "hud.h"
 #include "psx.h"
 #include "savestate.h"
 #include "texrep.h"
@@ -204,6 +205,17 @@ static uint32_t ws_classify(const int32_t *xs, const int32_t *ys, int n, bool so
     return PRIM_WS_2D;
 }
 
+static uint32_t hud_flags(const uint32_t *w,int n) {
+    HudTag tag;
+    if(!hud_owned(g_fifo_addr[0],w,n,&tag)) return 0;
+    S.hud_kind=tag.kind;
+    S.hud_x=tag.x+(float)S.off_x+0.5f;
+    S.hud_y=tag.y+(float)S.off_y+0.5f;
+    S.ws_anchor=(float)(S.area_x1+S.area_x2+1)*0.5f;
+    bool changed=tag.kind==HUD_CROSSHAIR ? g_crosshair_scale!=100 : g_hud_scale!=100 || g_hud_position!=0;
+    return (changed?PRIM_HUD_LAYOUT:PRIM_HUD_NATIVE)|((g_ws_enabled&&g_ws_wide_display)?PRIM_WS_2D:0);
+}
+
 static int poly_words(uint32_t cmd) {
     bool shaded = (cmd >> 4) & 1, quad = (cmd >> 3) & 1, tex = (cmd >> 2) & 1;
     int nv = quad ? 4 : 3;
@@ -274,7 +286,8 @@ static void draw_polygon(const uint32_t *w) {
                      ((cmd & 2) ? PRIM_SEMI : 0) | ((cmd & 1) ? PRIM_RAW : 0);
     if (tex && S.tex_disable)
         flags &= ~(uint32_t)(PRIM_TEXTURED | PRIM_RAW);
-    if (g_ws_enabled) {
+    uint32_t tagged=hud_flags(w,poly_words(cmd));flags|=tagged;
+    if (g_ws_enabled && !tagged) {
         bool any_tracked = false;
         for (int k = 0; k < nv; k++)
             any_tracked |= v[k].tracked;
@@ -343,7 +356,8 @@ static void draw_rect(const uint32_t *w) {
                      ((cmd & 1) ? PRIM_RAW : 0);
     if (tex && S.tex_disable)
         flags &= ~(uint32_t)(PRIM_TEXTURED | PRIM_RAW);
-    if (g_ws_enabled) {
+    uint32_t tagged=hud_flags(w,rect_words(cmd));flags|=tagged;
+    if (g_ws_enabled && !tagged) {
         int32_t xs[4] = {v.x - S.off_x, v.x - S.off_x + wd, v.x - S.off_x,
                          v.x - S.off_x + wd};
         int32_t ys[4] = {v.y - S.off_y, v.y - S.off_y, v.y - S.off_y + ht,
@@ -381,7 +395,8 @@ static void draw_line_cmd(const uint32_t *w) {
     }
     a.u = a.v = b.u = b.v = 0;
     uint32_t flags = (shaded ? PRIM_SHADED : 0) | ((cmd & 2) ? PRIM_SEMI : 0);
-    if (g_ws_enabled) {
+    uint32_t tagged=hud_flags(w,shaded?4:3);flags|=tagged;
+    if (g_ws_enabled && !tagged) {
         int32_t xs[2] = {a.x - S.off_x, b.x - S.off_x};
         int32_t ys[2] = {a.y - S.off_y, b.y - S.off_y};
         flags |= ws_classify(xs, ys, 2, false);
@@ -739,7 +754,8 @@ void gpu_state(StateIO *s) {
     if (!s->loading && g_gpu_backend->vram_sync)
         g_gpu_backend->vram_sync(0, 0, VRAM_W, VRAM_H);
     STATE(s, g_vram);
-    STATE(s, S);
+    state_io(s,&S,offsetof(GpuState,hud_kind));
+    if(s->loading){S.hud_kind=0;S.hud_x=S.hud_y=0;}
     STATE(s, D);
     STATE(s, g_fifo);
     STATE(s, g_fifo_addr);

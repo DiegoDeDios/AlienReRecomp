@@ -26,6 +26,8 @@ typedef struct GpuState {
     bool set_mask, check_mask;
     /* widescreen: horizontal anchor (VRAM x) for PRIM_WS_* primitives */
     float ws_anchor;
+    int hud_kind;
+    float hud_x,hud_y;
 } GpuState;
 
 typedef struct GVtx {
@@ -49,6 +51,8 @@ enum {
     PRIM_SEMI = 1 << 2,     /* semi-transparent */
     PRIM_RAW = 1 << 3,      /* raw texture (no modulation) */
     /* widescreen classification (see runtime/widescreen.h) */
+    PRIM_HUD_LAYOUT=1<<10,
+    PRIM_HUD_NATIVE=1<<13,
     PRIM_WS_2D = 1 << 8,     /* not from the GTE: squash around screen centre */
     PRIM_WS_SPRITE = 1 << 9, /* 2D shape centred on a projected point:
                                 squash around its own centre */
