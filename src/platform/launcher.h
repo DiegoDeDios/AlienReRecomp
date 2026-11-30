@@ -71,3 +71,11 @@ void toast_render(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, int w, int 
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void overlay_framerate(SDL_Window*,SDL_GPUDevice*,SDL_GPUTextureFormat,bool,double);
+#ifdef __cplusplus
+}
+#endif

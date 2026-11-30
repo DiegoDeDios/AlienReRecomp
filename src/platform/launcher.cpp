@@ -1684,6 +1684,22 @@ extern "C" void overlay_event(const SDL_Event *ev) {
     ImGui_ImplSDL3_ProcessEvent(&e);
 }
 
+static bool fps_visible;
+static double fps_value=-1;
+static void draw_framerate(void) {
+    if(!fps_visible)return;
+    ImVec2 size=ImGui::GetIO().DisplaySize;
+    float unit=fmaxf(.7f,fminf(size.y/720.f,size.x/1100.f));
+    float font_size=20*unit;
+    char text[40];
+    if(fps_value<0)snprintf(text,sizeof text,"FPS: --");
+    else snprintf(text,sizeof text,"FPS: %.1f",fps_value);
+    ImVec2 extent=L.f_body->CalcTextSizeA(font_size,FLT_MAX,0,text);
+    ImVec2 p(size.x-extent.x-18*unit,12*unit);
+    ImDrawList *dl=ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(ImVec2(p.x-8*unit,p.y-4*unit),ImVec2(p.x+extent.x+8*unit,p.y+extent.y+4*unit),IM_COL32(0,0,0,190),3*unit);
+    dl->AddText(L.f_body,font_size,p,C_HOT,text);
+}
 extern "C" int overlay_update(void) {
     if (!L.ingame)
         return OVERLAY_RESUME;
@@ -1701,6 +1717,7 @@ extern "C" int overlay_update(void) {
     if (L.cap.action < 0 && pressed(ImGuiKey_GamepadStart, false))
         L.overlay_result = OVERLAY_RESUME;
     frame();
+    draw_framerate();
     ImGui::Render();
     if (L.overlay_result != OVERLAY_OPEN)
         save_if_dirty();
@@ -1748,6 +1765,11 @@ extern "C" void toast_prepare(SDL_Window *win, SDL_GPUDevice *dev, SDL_GPUTextur
     L.imgui_ready = true;
 }
 
+extern "C" void overlay_framerate(SDL_Window*win,SDL_GPUDevice*dev,SDL_GPUTextureFormat fmt,bool enabled,double fps) {
+    fps_visible=enabled;fps_value=fps;
+    if(enabled)toast_prepare(win,dev,fmt);
+}
+
 extern "C" void toast_show(SDL_Window *win, SDL_GPUDevice *dev, SDL_GPUTextureFormat fmt,
                            const char *text, bool error) {
     toast_prepare(win, dev, fmt);
@@ -1784,7 +1806,7 @@ extern "C" bool toast_frame(const AutomapView *map) {
     Uint64 now = SDL_GetTicks();
     if (T.until && now >= T.until)
         T.until = 0;
-    if (!T.until && !map)
+    if (!T.until && !map && !fps_visible)
         return false;
     /* drawn over the game: leave the mouse cursor (captured for mouse
      * look) alone */
@@ -1798,6 +1820,7 @@ extern "C" bool toast_frame(const AutomapView *map) {
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     if (map)
         draw_map(dl, S, map);
+    draw_framerate();
     if (!T.until) {
         ImGui::Render();
         return true;
