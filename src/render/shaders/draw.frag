@@ -18,8 +18,13 @@ void main() {
     float mask = setmask ? 1.0 : 0.0;
     if (textured) {
         uint tpage = v_info.x & 0x1FFu;
-        uvec2 uv = uvec2(ivec2(floor(v_uv))) & 0xFFu;
+        ivec2 texel_uv = ivec2(floor(v_uv));
         uint tw = v_info.z;
+        // Constant atlas axes are exact integers, not interpolated values
+        // that can round just below an integer and sample the adjacent strip.
+        if ((tw & (1u << 20)) != 0u) texel_uv.x = int((v_info.y >> 16) & 255u);
+        if ((tw & (1u << 21)) != 0u) texel_uv.y = int(v_info.y >> 24);
+        uvec2 uv = uvec2(texel_uv) & 0xFFu;
         uint mx = tw & 31u, my = (tw >> 5) & 31u, ox = (tw >> 10) & 31u, oy = (tw >> 15) & 31u;
         uv.x = (uv.x & ~(mx * 8u)) | ((ox & mx) * 8u);
         uv.y = (uv.y & ~(my * 8u)) | ((oy & my) * 8u);
