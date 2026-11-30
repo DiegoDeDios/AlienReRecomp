@@ -27,6 +27,7 @@ extern uint32_t g_cycle_scale;
 typedef struct GTE {
     uint32_t data[32];
     uint32_t ctrl[32];
+    uint32_t pgxp_projection_flags; /* occupies legacy CPU tail padding */
 } GTE;
 
 typedef struct CPU {

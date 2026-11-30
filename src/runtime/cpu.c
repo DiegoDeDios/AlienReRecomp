@@ -313,7 +313,9 @@ void cpu_request_check(void) {
  * at start-up) and the interrupt registers */
 void cpu_state(StateIO *s) {
     state_section(s, "CPU ");
+    _Static_assert(sizeof(CPU)==552 && offsetof(CPU,gte)==292,"legacy CPU wire layout");
     STATE(s, *g_cpu);
+    if(s->loading)g_cpu->gte.pgxp_projection_flags=0;
     for (int i = 0; i < EV_COUNT; i++) {
         STATE(s, g_events[i].when);
         STATE(s, g_events[i].active);

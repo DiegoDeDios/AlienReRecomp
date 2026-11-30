@@ -68,3 +68,4 @@ void pgxp_lwc2(int rd, uint32_t addr);
 void pgxp_lw(int rt, uint32_t addr);
 void pgxp_sw(uint32_t addr, int rt);
 void pgxp_mov(int rd, int rs);
+bool pgxp_gte_triangle(const uint32_t sxy[3],PgxpVtx out[3]);

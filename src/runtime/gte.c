@@ -208,6 +208,7 @@ static void rtp(CPU *c, int v, int sf, int lm, int last) {
         /* Screen/divider saturation is not a geometric invalidity. Only
          * true 44-bit transform overflow prevents using this projection. */
         pgxp_gte_push(hx,hy,zf,D[SXY2],!(c->gte.ctrl[31]&0x7E000000u));
+        if(!(C[FLAG]&0x7E000000u))c->gte.pgxp_projection_flags|=C[FLAG]&0x01C7E000u;
     }
     if (last) {
         int64_t dq = (int64_t)q * (int16_t)C[DQA] + (int32_t)C[DQB];
@@ -355,6 +356,7 @@ void gte_command(CPU *c, uint32_t cmd) {
     int lm = (cmd >> 10) & 1;
     int shift = sf ? 12 : 0;
     C[FLAG] = 0;
+    c->gte.pgxp_projection_flags=0;
     switch (cmd & 0x3F) {
     case 0x01: /* RTPS */
         rtp(c, 0, sf, lm, 1);
@@ -565,6 +567,13 @@ void gte_write_data(CPU *c, int reg, uint32_t v) {
 
 uint32_t gte_read_ctrl(CPU *c, int reg) {
     switch (reg) {
+    case FLAG:
+        if(g_pgxp && c->gte.pgxp_projection_flags) {
+            uint32_t f=C[FLAG]&~c->gte.pgxp_projection_flags&0x7fffffffu;
+            if(f&0x7F87E000u)f|=0x80000000u;
+            return f;
+        }
+        return C[FLAG];
     case RT33: case L33: case LB3: case H: case DQA: case ZSF3: case ZSF4:
         /* 16-bit registers read back sign-extended (including H) */
         return (uint32_t)(int32_t)(int16_t)C[reg];
@@ -579,6 +588,7 @@ void gte_write_ctrl(CPU *c, int reg, uint32_t v) {
         C[reg] = v & 0xFFFF;
         break;
     case FLAG:
+        c->gte.pgxp_projection_flags=0;
         C[FLAG] = v & 0x7FFFF000u;
         if (C[FLAG] & 0x7F87E000u)
             C[FLAG] |= 0x80000000u;

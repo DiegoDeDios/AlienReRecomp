@@ -1,5 +1,6 @@
 #include "pgxp.h"
 #include <math.h>
+#include <limits.h>
 
 #include "psx.h"
 
@@ -53,29 +54,33 @@ void pgxp_gte_set(int reg, const PgxpVtx *v) {
  * its sign stays the orientation of the triangle as seen from the eye
  * when some w <= 0. Only those cases are corrected (keeping the integer
  * magnitude); everything else gets the hardware result. */
-int64_t pgxp_nclip(int64_t n, const uint32_t sxy[3]) {
-    const PgxpVtx *v = g_gte;
-    bool clamped = false;
-    for (int i = 0; i < 3; i++) {
-        float sx, sy;
-        if (v[i].raw != sxy[i] || !v[i].valid)
-            return n;
-        if (!pgxp_screen(&v[i], &sx, &sy) || sx < -1024.0f || sx > 1023.0f ||
-            sy < -1024.0f || sy > 1023.0f)
-            clamped = true;
-    }
-    if (!clamped)
-        return n;
-    double det = (double)v[0].x * ((double)v[1].y * v[2].w - (double)v[1].w * v[2].y) -
-                 (double)v[0].y * ((double)v[1].x * v[2].w - (double)v[1].w * v[2].x) +
-                 (double)v[0].w * ((double)v[1].x * v[2].y - (double)v[1].y * v[2].x);
-    if (det == 0.0)
-        return n;
-    int64_t m = n < 0 ? -n : n;
-    if (m == 0)
-        m = 1;
-    return det > 0.0 ? m : -m;
+static bool analytical_nclip(const uint32_t sxy[3], int32_t *area) {
+    for (int i = 0; i < 3; i++)
+        if (!g_gte[i].valid || g_gte[i].raw != sxy[i])
+            return false;
+    const PgxpVtx *a = &g_gte[0], *b = &g_gte[1], *c = &g_gte[2];
+    /* Homogeneous winding stays meaningful through z = 0. Subtract one
+     * row before the determinant to reduce cancellation. */
+    double bx = b->x - a->x, by = b->y - a->y, bz = b->w - a->w;
+    double cx = c->x - a->x, cy = c->y - a->y, cz = c->w - a->w;
+    double det = a->x * (by * cz - bz * cy) -
+                 a->y * (bx * cz - bz * cx) +
+                 a->w * (bx * cy - by * cx);
+    double scale = fmax(1.0, fabs(a->w)) * fmax(1.0, fabs(b->w)) *
+                   fmax(1.0, fabs(c->w));
+    double v = det / scale;
+    if (!isfinite(v)) return false;
+    if (v > INT_MAX) *area = INT_MAX;
+    else if (v < -INT_MAX) *area = -INT_MAX;
+    else if (v > 0.0) *area = (int32_t)fmax(1.0, v);
+    else if (v < 0.0) *area = (int32_t)fmin(-1.0, v);
+    else *area = 0;
+    return true;
 }
+int64_t pgxp_nclip(int64_t native,const uint32_t sxy[3]) {
+    int32_t area;return analytical_nclip(sxy,&area)?area:native;
+}
+
 
 bool pgxp_lookup(uint32_t addr, uint32_t word, PgxpVtx *out) {
     if (!addr)
@@ -138,4 +143,12 @@ void pgxp_sw(uint32_t addr, int rt) {
 void pgxp_mov(int rd, int rs) {
     if (rd != 0)
         g_gpr[rd] = g_gpr[rs];
+}
+
+bool pgxp_gte_triangle(const uint32_t sxy[3],PgxpVtx out[3]) {
+    for(int i=0;i<3;i++) {
+        if(!g_gte[i].valid || g_gte[i].raw!=sxy[i])return false;
+        out[i]=g_gte[i];
+    }
+    return true;
 }

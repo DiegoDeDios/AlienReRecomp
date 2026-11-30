@@ -12,6 +12,7 @@
  */
 #include "psx.h"
 #include "savestate.h"
+#include "guest_geometry.h"
 
 /* When true, jal/jalr targets that have recompiled code are executed
  * natively; when false everything is interpreted (verification). */
@@ -64,6 +65,7 @@ void interp_run(CPU *c, uint32_t pc, uint32_t stop_ra) {
         PendingLoad cur_load = pend;
         pend.reg = 0;
 
+        w=guest_geometry_instruction(c,pc,w);
         uint32_t op = w >> 26, rs = (w >> 21) & 31, rt = (w >> 16) & 31,
                  rd = (w >> 11) & 31, sa = (w >> 6) & 31, fn = w & 63;
         uint32_t imm = w & 0xFFFF, simm = sx16(w);
