@@ -2,6 +2,7 @@
 #include <math.h>
 
 bool g_projection_weapon;
+static bool new_formula;
 
 static float world_degrees = PROJECTION_ORIGINAL_FOV;
 static float weapon_degrees = PROJECTION_ORIGINAL_FOV;
@@ -23,6 +24,15 @@ static ProjectionScale lens(float degrees) {
     double scale = fabs((double)degrees - PROJECTION_ORIGINAL_FOV) < 0.00001 ?
                    1.0 : 0.5 / tan((double)degrees * (3.14159265358979323846 / 360.0));
     double sx = scale, sy = scale;
+    if (new_formula) {
+        /* Native camera matrices include Y*=4/5. Displaying 384x240 at
+         * 4:3 then leaves the vertical lens 4% shorter than square-pixel
+         * perspective. Normalize that without touching geometry or the
+         * view origin. ws_configure independently supplies Hor+ in X.
+         * H itself is untouched, preserving the game's lens animations. */
+        sx *= (double)view_width / 384.0;
+        sy = sx * ((double)view_height * (4.0 / 3.0) / ((double)view_width * 0.8));
+    }
     return (ProjectionScale){sx, sy, (int32_t)llround(sx * 65536.0),
                                     (int32_t)llround(sy * 65536.0)};
 }
@@ -32,7 +42,8 @@ static void refresh(void) {
     weapon_scale = lens(weapon_degrees);
 }
 
-void projection_configure(float world, float weapon) {
+void projection_configure(bool modern, float world, float weapon) {
+    new_formula = modern;
     world_degrees = projection_clamp_fov(world);
     weapon_degrees = projection_clamp_fov(weapon);
     refresh();

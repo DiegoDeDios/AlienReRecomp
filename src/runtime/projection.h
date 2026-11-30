@@ -18,7 +18,7 @@ typedef struct ProjectionScale {
 
 extern bool g_projection_weapon; /* scoped by the player renderer wrapper */
 float projection_clamp_fov(float degrees);
-void projection_configure(float world, float weapon);
+void projection_configure(bool modern, float world, float weapon);
 void projection_viewport(int width, int height);
 ProjectionScale projection_scale(void);
 

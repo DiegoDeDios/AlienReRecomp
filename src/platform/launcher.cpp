@@ -807,6 +807,12 @@ void draw_settings(ImDrawList *dl) {
     }
     ImGui::EndDisabled();
     ImGui::EndDisabled();
+    int formula=c->new_fov_formula?1:0;
+    static const char *const formulas[]={"Original","New"};
+    if(choice("FOV formula",&formula,formulas,2,
+              "Original preserves the native anamorphic lens. New normalizes pixel aspect for square-pixel perspective.")) {
+        c->new_fov_formula=formula!=0;mark(&c->new_fov_formula);
+    }
     if(slider("World FOV",&c->world_fov,PROJECTION_FOV_MIN,PROJECTION_FOV_MAX,1,"%.1f deg",
               "World camera: horizontal degrees at a 4:3 reference. Wider screens add side vision."))
         mark(&c->world_fov);

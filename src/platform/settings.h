@@ -50,6 +50,7 @@ typedef struct Settings {
     /* video */
     bool widescreen;
     int aspect_w, aspect_h;  /* widescreen aspect, e.g. 16:9 */
+    bool new_fov_formula;
     float world_fov,weapon_fov;
     int fov;                 /* horizontal field of view in degrees, 0 = original */
     int internal_scale;      /* GPU internal resolution multiplier */

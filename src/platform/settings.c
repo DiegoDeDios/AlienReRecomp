@@ -327,6 +327,7 @@ bool settings_load(Settings *s, const char *path) {
             else if (!strcmp(k, "smooth")) s->smooth = parse_bool(v);
             else if (!strcmp(k, "fullscreen")) s->fullscreen = parse_bool(v);
             else if (!strcmp(k, "show_fps")) s->show_fps = parse_bool(v);
+            else if (!strcmp(k,"new_fov_formula")) s->new_fov_formula=parse_bool(v);
             else if (!strcmp(k,"world_fov")) {s->world_fov=projection_clamp_fov(strtof(v,NULL));world_configured=true;}
             else if (!strcmp(k,"weapon_fov")) s->weapon_fov=projection_clamp_fov(strtof(v,NULL));
             else if (!strcmp(k, "fov")) s->fov = !strcmp(v, "original") ? 0 : clampi(atoi(v), 0, SETTINGS_FOV_MAX);
@@ -405,6 +406,7 @@ bool settings_save(const Settings *s, const char *path) {
             tf[s->widescreen], s->aspect_w, s->aspect_h, fov, s->internal_scale,
             tf[s->pgxp], tf[s->hd_textures], tf[s->vsync], tf[s->smooth], tf[s->fullscreen], tf[s->show_fps],
             s->gpu_driver);
+    fprintf(f,"new_fov_formula = %s\n",tf[s->new_fov_formula]);
     fprintf(f,"world_fov = %.6f\nweapon_fov = %.6f\n\n",(double)s->world_fov,(double)s->weapon_fov);
     fprintf(f, "[gameplay]\nsprint = %s\nsprint_speed = %d\ninfinite_flashlight = %s\n"
                "quick_save = %s\ncpu_speed = %d\n\n",
