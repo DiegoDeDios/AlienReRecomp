@@ -17,3 +17,6 @@ bool memcard_format(int port);
 bool memcard_rename(int port, const char *from, const char *to);
 bool memcard_delete(int port, const char *name);
 void memcard_sector_io(int port, int sector, uint8_t *buf, bool write);
+struct StateIO;
+void memcard_state(struct StateIO*s);
+void memcard_state_reset(void);

@@ -16,9 +16,10 @@
 static uint8_t g_card[2][CARD_SIZE];
 static bool g_loaded[2];
 static bool g_dirty[2];
+static bool restored_branch;
 
 static void card_path(int port, char *out, size_t n) {
-    snprintf(out, n, "%s/memcard%d.mcr", platform_data_dir(), port);
+    snprintf(out,n,restored_branch?"%s/quicksave-card%d.mcr":"%s/memcard%d.mcr",platform_data_dir(),port);
 }
 
 static void frame_checksum(uint8_t *f) {
@@ -269,5 +270,31 @@ void memcard_sector_io(int port, int sector, uint8_t *buf, bool write) {
         memcard_flush(port);
     } else {
         memcpy(buf, p, FRAME);
+    }
+}
+
+#include "savestate.h"
+void memcard_state_reset(void) { /* A legacy state has no card snapshot. */ }
+void memcard_state(StateIO*s) {
+    uint8_t image[2][CARD_SIZE];uint32_t version=1;
+    bool loaded[2],dirty[2],branch=restored_branch;
+    memcpy(loaded,g_loaded,sizeof loaded);memcpy(dirty,g_dirty,sizeof dirty);
+    if(!s->loading) {
+        /* Snapshot an unloaded card without creating or flushing a file. */
+        for(int port=0;port<2;port++) {
+            if(g_loaded[port])memcpy(image[port],g_card[port],CARD_SIZE);
+            else {
+                char path[1024];card_path(port,path,sizeof path);FILE*f=fopen(path,"rb");
+                bool ok=f && fread(image[port],1,CARD_SIZE,f)==CARD_SIZE && image[port][0]=='M' && image[port][1]=='C';
+                if(f)fclose(f);if(!ok)card_format_mem(image[port]);
+            }
+        }
+    }
+    STATE(s,version);STATE(s,image);STATE(s,loaded);STATE(s,dirty);STATE(s,branch);
+    if(s->error || version!=1 || image[0][0]!='M' || image[0][1]!='C' || image[1][0]!='M' || image[1][1]!='C'){s->error=true;return;}
+    if(s->loading) {
+        memcpy(g_card,image,sizeof g_card);g_loaded[0]=g_loaded[1]=true;
+        g_dirty[0]=g_dirty[1]=true;restored_branch=true;
+        if(s->rollback){memcpy(g_loaded,loaded,sizeof loaded);memcpy(g_dirty,dirty,sizeof dirty);restored_branch=branch;}
     }
 }
