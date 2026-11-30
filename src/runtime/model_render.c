@@ -196,3 +196,54 @@ bool world_quad_render(CPU*c,void(*near)(CPU*,uint32_t,uint32_t)) {
     #undef R
     return true;
 }
+
+bool world_quad_budget(CPU *c) {
+    uint32_t room=c->r[16]&0x1fffffff,gp=c->r[28]&0x1fffffff;
+    uint32_t dispatch=c->r[21]&0x1fffffff;
+    if(gp<4 || gp>sizeof g_ram-488 || dispatch<4 || dispatch>sizeof g_ram-4)return false;
+    uint32_t level=mem_r32(gp+484)&0x1fffffff;
+    uint32_t start=mem_r32(0x1f800044)&0x1fffffff,limit=c->r[5]&0x1fffffff;
+    if(!g_pgxp || c->r[3] || room<4 || room+40>sizeof g_ram ||
+       level<4 || level+52>sizeof g_ram || start<4 || limit>sizeof g_ram ||
+       start>=limit || (mem_r32(c->r[21])&0x1fffffffu)!=0xa5f84u ||
+       mem_r32(0xa5f84)!=0x3c0f1f80 || mem_r32(0xa6040)!=0x4a280030 ||
+       mem_r32(0xa621c)!=0x14200029 ||
+       mem_r32(0xa62c0)!=0xade30044)return false;
+    uint32_t n=mem_r16(room+10),vertices=mem_r32(level)&0x1fffffff;
+    uint32_t base=mem_r32(level+8)&0x1fffffff,index=mem_r16(room+8);
+    if(!n || n>8192 || n!=c->r[6] || vertices<4 || vertices>sizeof g_ram-8 || base<4 ||
+       base+12u*(index+n)>sizeof g_ram)return false;
+    double x0=(int16_t)mem_r16(0x1f800048)-1.0,y0=(int16_t)mem_r16(0x1f80004a)-1.0;
+    double x1=(int16_t)mem_r16(0x1f80004c)+1.0,y1=(int16_t)mem_r16(0x1f80004e)+1.0;
+    if(x1<=x0+2 || y1<=y0+2)return false;
+    PgxpRegisters precision;pgxp_registers_save(&precision);
+    CPU saved=*c;bool fits=true;uint32_t bytes=52;
+    for(uint32_t i=0;i<n && fits;i++) {
+        uint32_t a=base+12u*(index+i),w0=mem_r32(a),w1=mem_r32(a+4);
+        uint32_t offsets[4]={w0&65535,w0>>16,w1&65535,w1>>16};
+        for(int j=0;j<4;j++)if(offsets[j]*4u>sizeof g_ram-vertices-8){fits=false;break;}
+        if(!fits)break;
+        for(int j=0;j<3;j++) {
+            c->r[26]=vertices+offsets[j]*4u;
+            load_gte(c,j*2,26,0);load_gte(c,j*2+1,26,4);
+        }
+        command(c,0x80035ecc,0x280030);
+        PgxpVtx v[4],last[3];
+        if(!pgxp_gte_triangle(c->gte.data+12,v)){fits=false;break;}
+        c->r[26]=vertices+offsets[3]*4u;load_gte(c,0,26,0);load_gte(c,1,26,4);
+        command(c,0x80035ecc,0x180001);
+        if(!pgxp_gte_triangle(c->gte.data+12,last)){fits=false;break;}
+        /* All four corners must stay tracked: the near helper then emits
+         * one precise quad, without the PS1's screen-space subdivision. */
+        v[3]=last[2];unsigned outside=15;bool front=false;
+        for(int j=0;j<4;j++) {
+            front|=v[j].w>=1;
+            outside&=(v[j].x<x0*v[j].w?1u:0u)|(v[j].x>x1*v[j].w?2u:0u)|
+                     (v[j].y<y0*v[j].w?4u:0u)|(v[j].y>y1*v[j].w?8u:0u);
+        }
+        if(front && !outside)bytes+=52;
+        if(bytes>=limit-start)fits=false;
+    }
+    *c=saved;pgxp_registers_restore(&precision);
+    return fits;
+}

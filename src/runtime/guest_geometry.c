@@ -1,5 +1,6 @@
 #include "guest_geometry.h"
 #include "pgxp.h"
+#include "model_render.h"
 #include <stdlib.h>
 
 /* Thin authored surfaces (cap brims, grilles) have an open boundary. Render
@@ -66,6 +67,7 @@ static bool open_model_face(uint32_t face) {
 uint32_t guest_geometry_instruction(CPU*c,uint32_t pc,uint32_t w) {
     if(!g_pgxp)return w;
     pc|=0x80000000u;
+    if(pc==0x80035eccu && w==0x1060000fu && world_quad_budget(c))return 0;
     /* The two world-triangle paths reject the entire face on FLAG<0.
      * Late depth-cue MAC0 overflow does not invalidate its precise vertex
      * positions. Recover that case here, without changing GTE flag reads. */
