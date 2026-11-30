@@ -684,6 +684,19 @@ static void hw_triangle(const GpuState *s, const GVtx v[3], uint32_t flags,
     for (int i = 0; i < 3; i++) {
         set_vertex(&hv[i], &v[i], info0, clut, tw, flags & PRIM_SHADED, &v[0]);
         hv[i].x = ws_x(s, flags, hv[i].x);
+        if(flags&PRIM_UI_ATLAS) {
+            unsigned umin=255,umax=0,vmin=255,vmax=0;
+            for(int j=0;j<3;j++) {
+                if(v[j].u<umin)umin=v[j].u;
+                if(v[j].u>umax)umax=v[j].u;
+                if(v[j].v<vmin)vmin=v[j].v;
+                if(v[j].v>vmax)vmax=v[j].v;
+            }
+            /* Stay just inside the authored texel range. Floating point
+             * interpolation must not floor the first row into another glyph. */
+            if(umin<umax) hv[i].u+=v[i].u==umin?0.001f:-0.001f;
+            if(vmin<vmax) hv[i].v+=v[i].v==vmin?0.001f:-0.001f;
+        }
         if (flags & PRIM_WS_FULL) {
             hv[i].x -= 0.5f;
             hv[i].y -= 0.5f;

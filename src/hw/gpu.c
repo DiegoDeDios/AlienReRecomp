@@ -274,6 +274,11 @@ static void draw_polygon(const uint32_t *w) {
                      ((cmd & 2) ? PRIM_SEMI : 0) | ((cmd & 1) ? PRIM_RAW : 0);
     if (tex && S.tex_disable)
         flags &= ~(uint32_t)(PRIM_TEXTURED | PRIM_RAW);
+    if(tex && quad && g_ot_slot>=0 && g_ot_slot<WS_OVERLAY_SLOTS &&
+       !v[0].precise && !v[1].precise && !v[2].precise && !v[3].precise &&
+       v[0].x==v[2].x && v[1].x==v[3].x && v[0].y==v[1].y && v[2].y==v[3].y &&
+       v[0].u==v[2].u && v[1].u==v[3].u && v[0].v==v[1].v && v[2].v==v[3].v)
+        flags|=PRIM_UI_ATLAS;
     if (g_ws_enabled) {
         bool any_tracked = false;
         for (int k = 0; k < nv; k++)
