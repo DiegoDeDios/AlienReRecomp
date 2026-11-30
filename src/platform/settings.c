@@ -8,6 +8,7 @@
 #include "../runtime/psx.h"
 
 const ActionInfo g_actions[ACT_COUNT] = {
+    [ACT_RELOAD] = {"reload", "Reload", "", false},
     [ACT_MOVE_UP] = {"move_forward", "Move forward", "Left stick up", true},
     [ACT_MOVE_DOWN] = {"move_back", "Move back", "Left stick down", true},
     [ACT_MOVE_LEFT] = {"strafe_left", "Strafe left", "Left stick left", true},
@@ -54,6 +55,7 @@ static const uint16_t g_act_button[ACT_COUNT] = {
 
 void settings_default_bindings(Settings *s) {
     static const struct { Action a; int k0, k1, pad; } d[] = {
+        {ACT_RELOAD, SDL_SCANCODE_T, 0, -1},
         {ACT_MOVE_UP, SDL_SCANCODE_W, 0, -1},
         {ACT_MOVE_DOWN, SDL_SCANCODE_S, 0, -1},
         {ACT_MOVE_LEFT, SDL_SCANCODE_A, 0, -1},
@@ -477,6 +479,7 @@ void input_read(const Settings *s, SDL_Gamepad *pad, uint32_t mouse_buttons, Inp
     out->quick_save = held[ACT_QUICK_SAVE] || pad_held(pad, s->pad[ACT_QUICK_SAVE]);
     out->quick_load = held[ACT_QUICK_LOAD] || pad_held(pad, s->pad[ACT_QUICK_LOAD]);
     out->map = held[ACT_MAP] || pad_held(pad, s->pad[ACT_MAP]);
+    out->reload = held[ACT_RELOAD] || pad_held(pad,s->pad[ACT_RELOAD]);
 
     static bool stick_sprint;
     if (!pad) {
