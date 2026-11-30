@@ -82,6 +82,7 @@ static struct {
 static SDL_Window *g_win;
 static bool g_gpu_ok;
 static SDL_AudioStream *g_audio;
+static int g_wheel_ticks[2];
 static SDL_Gamepad *g_pad;
 static uint64_t g_next_frame_ns;
 static uint64_t g_frame_end_ns; /* when the last frame was presented and paced */
@@ -146,6 +147,7 @@ void platform_state_done(bool save, bool ok, const char *message) {
 static float g_mouse_dx, g_mouse_dy;
 
 void platform_state_loaded(void) {
+    g_wheel_ticks[0]=g_wheel_ticks[1]=0;
     /* sound queued from before the load, the pacing clock and mouse motion
      * belong to the old moment */
     if (g_audio)
@@ -354,7 +356,12 @@ static void poll_input(void) {
         /* keyboard, mouse buttons and controller through the bindings
          * from the launcher's Controls page (defaults in settings.c) */
         InputState in;
-        input_read(&g_cfg, g_pad, g_mouse_captured ? g_mouse_buttons : 0, &in);
+        uint32_t mouse=g_mouse_captured ? g_mouse_buttons : 0;
+        for(int i=0;i<2;i++)if(g_wheel_ticks[i]>0) {
+            mouse |= i ? INPUT_WHEEL_DOWN : INPUT_WHEEL_UP;
+            g_wheel_ticks[i]--;
+        }
+        input_read(&g_cfg, g_pad, mouse, &in);
         if (overlay_combo())
             in.buttons &= (uint16_t)~(PAD_SELECT | PAD_START);
         if (map_combo(&map))
@@ -814,6 +821,7 @@ static void run_overlay(void) {
     bool was_captured = g_mouse_captured;
     g_mouse_captured = false;
     g_mouse_buttons = 0;
+            g_wheel_ticks[0]=g_wheel_ticks[1]=0;
     g_cam_mouse_x = g_cam_mouse_y = 0;
     SDL_SetWindowRelativeMouseMode(g_win, false);
     if (g_audio)
@@ -976,6 +984,12 @@ void platform_vblank(void) {
                 g_mouse_dy += e.motion.yrel;
             }
             break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            if(e.wheel.y!=0) {
+                float direction=e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-e.wheel.y:e.wheel.y;
+                g_wheel_ticks[direction>0?0:1]=9;
+            }
+            break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (!g_mouse_captured) {
                 g_mouse_captured = true;
@@ -990,12 +1004,14 @@ void platform_vblank(void) {
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             g_mouse_captured = false;
             g_mouse_buttons = 0;
+            g_wheel_ticks[0]=g_wheel_ticks[1]=0;
             SDL_SetWindowRelativeMouseMode(g_win, false);
             break;
         case SDL_EVENT_KEY_DOWN:
             if (e.key.scancode == SDL_SCANCODE_F1) {
                 g_mouse_captured = false;
                 g_mouse_buttons = 0;
+            g_wheel_ticks[0]=g_wheel_ticks[1]=0;
                 SDL_SetWindowRelativeMouseMode(g_win, false);
             } else if (e.key.scancode == SDL_SCANCODE_F2 && !e.key.repeat) {
                 g_overlay_want = true;
