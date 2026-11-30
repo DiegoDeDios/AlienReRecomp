@@ -18,3 +18,5 @@
 800343fc wrap  # motion tracker: same
 80034a50 wrap  # crosshair: keep it on its projected point in widescreen
 80020848 wrap  # first-person weapon pass (keeps the original projection)
+800a5ae0 wrap  # open mesh reverse side classification
+800a5cf0 wrap  # warped open mesh reverse side classification
