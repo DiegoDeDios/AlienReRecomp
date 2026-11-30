@@ -28,3 +28,7 @@ bool automap_view(AutomapView *view);
 #ifdef __cplusplus
 }
 #endif
+
+struct StateIO;
+void automap_state(struct StateIO*s);
+void automap_state_reset(void);
