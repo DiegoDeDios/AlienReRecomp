@@ -77,3 +77,15 @@ int geometry_clip_triangle(const GeometryVertex in[3],
     memcpy(out, buf[src], sizeof(*out) * (size_t)n);
     return n;
 }
+
+bool geometry_depth_plane(const GeometryVertex in[3],float out[3]) {
+    double a[3]={in[1].hx-in[0].hx,in[1].hy-in[0].hy,in[1].z-in[0].z};
+    double b[3]={in[2].hx-in[0].hx,in[2].hy-in[0].hy,in[2].z-in[0].z};
+    double normal[3]={a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};
+    double d=normal[0]*in[0].hx+normal[1]*in[0].hy+normal[2]*in[0].z;
+    out[0]=out[1]=out[2]=0;
+    if(!isfinite(d) || d==0)return false;
+    float p[3];
+    for(int i=0;i<3;i++) {p[i]=(float)(normal[i]*(0.5/d));if(!isfinite(p[i]))return false;}
+    memcpy(out,p,sizeof p);return true;
+}

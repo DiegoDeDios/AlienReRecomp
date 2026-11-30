@@ -43,6 +43,7 @@ typedef struct {
     float u, v;
     uint32_t info[4];
     float w;        /* 1 = affine; otherwise depth for perspective (PGXP) */
+    float depth_plane[3];
 } HwVertex;
 
 typedef struct {
@@ -158,12 +159,13 @@ static SDL_GPUGraphicsPipeline *make_draw_pipeline(SDL_GPUShader *vs, SDL_GPUSha
     SDL_GPUVertexBufferDescription vbd = {
         .slot = 0, .pitch = sizeof(HwVertex),
         .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX};
-    SDL_GPUVertexAttribute attrs[5] = {
+    SDL_GPUVertexAttribute attrs[6] = {
         {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(HwVertex, x)},
         {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(HwVertex, r)},
         {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(HwVertex, u)},
         {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT4, offsetof(HwVertex, info)},
         {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, offsetof(HwVertex, w)},
+        {5, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(HwVertex, depth_plane)},
     };
     SDL_GPUColorTargetDescription ctd = {
         .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
@@ -171,7 +173,7 @@ static SDL_GPUGraphicsPipeline *make_draw_pipeline(SDL_GPUShader *vs, SDL_GPUSha
     SDL_GPUGraphicsPipelineCreateInfo ci = {
         .vertex_shader = vs,
         .fragment_shader = fs,
-        .vertex_input_state = {&vbd, 1, attrs, 5},
+        .vertex_input_state = {&vbd, 1, attrs, 6},
         .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
         .rasterizer_state = {.fill_mode = SDL_GPU_FILLMODE_FILL,
                              .cull_mode = SDL_GPU_CULLMODE_NONE},
@@ -547,6 +549,7 @@ static void set_vertex(HwVertex *o, const GVtx *v, uint32_t info0,
         o->y = (float)v->y + 0.5f;
     }
     o->w = 1.0f;
+    memset(o->depth_plane,0,sizeof o->depth_plane);
     const GVtx *c = shaded ? v : flat;
     o->r = c->r;
     o->g = c->g;
@@ -596,6 +599,7 @@ static void hw_triangle_clipped(const GpuState *s, const GVtx v[3],
         in[i] = (GeometryVertex){v[i].hx, v[i].hy, v[i].hw, (float)v[i].u, (float)v[i].v,
                           (float)c->r, (float)c->g, (float)c->b};
     }
+    float depth_plane[3];geometry_depth_plane(in,depth_plane);
     int n=geometry_clip_triangle(in,s->area_x1-1.0,s->area_y1-1.0,
                                  s->area_x2+2.0,s->area_y2+2.0,out);
     if (n < 3)
@@ -610,6 +614,7 @@ static void hw_triangle_clipped(const GpuState *s, const GVtx v[3],
             o->x = c->hx / c->z + 0.5f;
             o->y = c->hy / c->z + 0.5f;
             o->w = persp_w(c->z);
+            memcpy(o->depth_plane,depth_plane,sizeof depth_plane);
             o->r = clip_color(c->r);
             o->g = clip_color(c->g);
             o->b = clip_color(c->b);

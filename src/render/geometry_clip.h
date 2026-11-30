@@ -15,3 +15,5 @@ typedef struct GeometryVertex {
 int geometry_clip_triangle(const GeometryVertex in[3],
                            double left, double top, double right, double bottom,
                            GeometryVertex out[GEOMETRY_CLIP_CAPACITY]);
+
+bool geometry_depth_plane(const GeometryVertex in[3],float out[3]);
