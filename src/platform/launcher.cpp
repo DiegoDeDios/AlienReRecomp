@@ -807,6 +807,12 @@ void draw_settings(ImDrawList *dl) {
     }
     ImGui::EndDisabled();
     ImGui::EndDisabled();
+    int style=c->weapon_fov_stretched?1:0;
+    static const char *const styles[]={"Exact","Streched"};
+    if(choice("Weapon FOV style",&style,styles,2,
+              "EXACT retains the weapon's real 1:1 geometry, giving a flatter appearance. STRECHED follows global FOV, making it look more elongated instead of retaining 1:1 proportions. Both FOV sliders remain active.")) {
+        c->weapon_fov_stretched=style!=0;mark(&c->weapon_fov_stretched);
+    }
     int formula=c->new_fov_formula?1:0;
     static const char *const formulas[]={"Original","New"};
     if(choice("FOV formula",&formula,formulas,2,

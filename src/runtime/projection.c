@@ -2,7 +2,7 @@
 #include <math.h>
 
 bool g_projection_weapon;
-static bool new_formula;
+static bool new_formula, weapon_hybrid;
 
 static float world_degrees = PROJECTION_ORIGINAL_FOV;
 static float weapon_degrees = PROJECTION_ORIGINAL_FOV;
@@ -17,6 +17,11 @@ float projection_clamp_fov(float f) {
 }
 
 
+
+float projection_effective_weapon(float world,float weapon,bool stretched) {
+    return projection_clamp_fov(projection_clamp_fov(weapon)+
+        (stretched?projection_clamp_fov(world)-90.0f:0.0f));
+}
 
 static ProjectionScale lens(float degrees) {
     /* Native USA gameplay: width 384, H=384 -> tan(HFOV/2)=1/2.
@@ -39,11 +44,12 @@ static ProjectionScale lens(float degrees) {
 
 static void refresh(void) {
     world_scale = lens(world_degrees);
-    weapon_scale = lens(weapon_degrees);
+    weapon_scale = lens(projection_effective_weapon(world_degrees,weapon_degrees,weapon_hybrid));
 }
 
-void projection_configure(bool modern, float world, float weapon) {
+void projection_configure(bool modern, float world, float weapon, bool stretched) {
     new_formula = modern;
+    weapon_hybrid = stretched;
     world_degrees = projection_clamp_fov(world);
     weapon_degrees = projection_clamp_fov(weapon);
     refresh();

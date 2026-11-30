@@ -591,8 +591,8 @@ static void apply_live(void) {
         g_infinite_flashlight = c->infinite_flashlight;
         LOGI("overlay", "infinite flashlight %s", c->infinite_flashlight ? "on" : "off");
     }
-    if(c->new_fov_formula!=a->new_fov_formula || c->world_fov!=a->world_fov || c->weapon_fov!=a->weapon_fov)
-        projection_configure(c->new_fov_formula,c->world_fov,c->weapon_fov);
+    if(c->weapon_fov_stretched!=a->weapon_fov_stretched || c->new_fov_formula!=a->new_fov_formula || c->world_fov!=a->world_fov || c->weapon_fov!=a->weapon_fov)
+        projection_configure(c->new_fov_formula,c->world_fov,c->weapon_fov,c->weapon_fov_stretched);
     if (c->enemy_damage_pct != a->enemy_damage_pct ||
         memcmp(c->enemy_damage_group_pct, a->enemy_damage_group_pct,
                sizeof c->enemy_damage_group_pct)) {
@@ -1343,7 +1343,7 @@ static void parse_args(int argc, char **argv) {
 
 /* Runtime values from the settings (after the launcher). */
 static void apply_settings(const Settings *c) {
-    projection_configure(c->new_fov_formula,c->world_fov,c->weapon_fov);
+    projection_configure(c->new_fov_formula,c->world_fov,c->weapon_fov,c->weapon_fov_stretched);
     opt.aspect = settings_aspect(c);
     opt.render_scale = c->internal_scale;
     opt.no_pgxp = !c->pgxp;
