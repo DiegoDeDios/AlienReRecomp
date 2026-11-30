@@ -487,8 +487,12 @@ static void camera_mouse(uint32_t player) {
     }
 }
 
+bool g_reload;
+static bool reload_was_down,reload_edge;
 void ALIEN_8005ECBC__orig(CPU *c);
 void ALIEN_8005ECBC(CPU *c) {
+    bool previous=reload_edge;
+    reload_edge=g_reload && !reload_was_down;
     uint32_t obj = c->r[4];
     if (obj && obj == mem_r32(PLAYER_OBJ_PTR) && mem_r32(DEMO_PLAYBACK) == 0) {
         if (g_stick_direct)
@@ -496,6 +500,7 @@ void ALIEN_8005ECBC(CPU *c) {
         camera_mouse(obj);
     }
     ALIEN_8005ECBC__orig(c);
+    reload_was_down=g_reload;reload_edge=previous;
 }
 
 /* main (0x80020350). Option defaults live in the options block at
@@ -719,4 +724,16 @@ void ALIEN_80080FE4(CPU *c) {
     light_update_limited(c);
     if (every_other)
         mem_w32(FRAME_STEP, 1);
+}
+
+void ALIEN_80062F04__orig(CPU *c);
+void ALIEN_80062F04(CPU *c) {
+    bool split=c->r[4]==mem_r32(PLAYER_OBJ_PTR) && !mem_r32(DEMO_PLAYBACK);
+    uint32_t held=mem_r32(0x800BDC18u),old=mem_r32(0x800BDC1Cu);
+    if(split) {
+        mem_w32(0x800BDC18u,(held&~2u)|(reload_edge?2u:0u));
+        mem_w32(0x800BDC1Cu,old&~2u);
+    }
+    ALIEN_80062F04__orig(c);
+    if(split) { mem_w32(0x800BDC18u,held);mem_w32(0x800BDC1Cu,old); }
 }

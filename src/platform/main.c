@@ -312,6 +312,7 @@ static bool map_combo(bool *pressed) {
 }
 
 static void poll_input(void) {
+    g_reload=false;
     bool sprint = false, map = false;
     uint16_t b = scripted_buttons(&sprint, &map);
     uint8_t lx = 0x80, ly = 0x80, rx = 0x80, ry = 0x80;
@@ -366,6 +367,7 @@ static void poll_input(void) {
             else
                 g_input_hold = false;
         }
+        g_reload=in.reload;
         b |= in.buttons;
         if (in.lx != 0x80) lx = in.lx;
         if (in.ly != 0x80) ly = in.ly;
