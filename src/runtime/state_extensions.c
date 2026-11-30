@@ -3,11 +3,13 @@
 #include "state_extensions.h"
 #include "pgxp.h"
 #include "transform.h"
+#include "cpu_budget.h"
 #include <stdlib.h>
 typedef struct {char tag[4];void(*io)(StateIO*);void(*reset)(void);} Extension;
 static const Extension extensions[]={
     {{'P','G','X','P'},pgxp_state,pgxp_reset},
     {{'X','F','R','M'},transform_state,transform_reset},
+    {{'B','U','D','G'},cpu_budget_state,cpu_budget_reset},
 };
 void state_extensions_reset(void){for(unsigned i=0;i<sizeof extensions/sizeof*extensions;i++)extensions[i].reset();}
 void state_extensions(StateIO*s){

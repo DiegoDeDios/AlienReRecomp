@@ -237,7 +237,7 @@ extern bool g_sprint;      /* sprint input held this frame */
 extern int g_sprint_pct;   /* player movement speed while sprinting, percent */
 extern bool g_infinite_flashlight; /* flashlight battery never runs down */
 /* adaptive CPU budget (native.c): the player's setting and the host's time */
-void cpu_budget_configure(uint32_t scale);
+void cpu_budget_configure(uint32_t scale,bool enabled);
 void cpu_budget_host_time(uint64_t ns);
 
 extern int g_fov_deg;      /* horizontal field of view on screen, degrees (0 = original) */

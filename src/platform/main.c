@@ -608,8 +608,8 @@ static void apply_live(void) {
                           c->enemy_damage_group_pct[g]);
         LOGI("overlay", "enemy damage: %s", buf);
     }
-    if (c->cpu_pct != a->cpu_pct) {
-        cpu_budget_configure(cycle_scale_for(c->cpu_pct));
+    if (c->cpu_pct != a->cpu_pct || c->adaptive_cpu != a->adaptive_cpu) {
+        cpu_budget_configure(cycle_scale_for(c->cpu_pct),c->adaptive_cpu);
         LOGI("overlay", "emulated CPU speed %d%%", c->cpu_pct);
     }
     if (c->mouse_look != a->mouse_look || c->mouse_sens != a->mouse_sens) {
@@ -1237,6 +1237,8 @@ static void parse_args(int argc, char **argv) {
                 exit(1);
             }
             i++;
+        } else if (!strcmp(a,"--no-adaptive-cpu")) {
+            g_cfg.adaptive_cpu=false;
         } else if (!strcmp(a, "--show-fps")) {
             g_cfg.show_fps = true;
         } else if (!strcmp(a, "--no-vsync")) {
@@ -1353,7 +1355,7 @@ static void apply_settings(const Settings *c) {
     g_sprint_pct = c->sprint ? c->sprint_pct : 100;
     g_infinite_flashlight = c->infinite_flashlight;
     g_fov_deg = c->fov;
-    cpu_budget_configure(cycle_scale_for(c->cpu_pct));
+    cpu_budget_configure(cycle_scale_for(c->cpu_pct),c->adaptive_cpu);
     g_enemy_damage_pct = c->enemy_damage_pct;
     memcpy(g_enemy_damage_group_pct, c->enemy_damage_group_pct, sizeof g_enemy_damage_group_pct);
     apply_camera(c);

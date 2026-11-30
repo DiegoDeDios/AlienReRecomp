@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+uint32_t g_cycle_scale=10;
 int main(void){g_pgxp=true;CPU c={0};g_cpu=&c;
 mem_w32(0x100,123);pgxp_gte_push(12.25,33.5,4,123);pgxp_swc2(0x100,14);
 mem_w32(0x200,10);transform_memory_set32(0x200,10.25);

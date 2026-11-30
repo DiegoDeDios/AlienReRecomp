@@ -932,6 +932,8 @@ void draw_settings(ImDrawList *dl) {
         mark(&c->cpu_pct);
     }
 
+    if(toggle("Adaptive CPU budget",&c->adaptive_cpu,
+              "Add CPU headroom above the selected boost when a demanding frame needs it. Existing optimizations stay active. Original (100%) retains original timing."))mark(&c->adaptive_cpu);
     section("ENEMY DAMAGE");
     float ed = (float)c->enemy_damage_pct;
     if (slider("All enemies", &ed, 0, ENEMY_DAMAGE_MAX, 10, "%.0f%%",

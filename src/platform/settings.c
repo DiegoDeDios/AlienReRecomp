@@ -127,6 +127,7 @@ void settings_defaults(Settings *s) {
     s->infinite_flashlight = true;
     s->quick_save = true;
     s->cpu_pct = 300;
+    s->adaptive_cpu=true;
     s->enemy_damage_pct = 100;
     for (int g = 0; g < DMG_GROUP_COUNT; g++)
         s->enemy_damage_group_pct[g] = 100;
@@ -333,6 +334,7 @@ bool settings_load(Settings *s, const char *path) {
             else if (!strcmp(k, "sprint_speed")) s->sprint_pct = clampi(atoi(v), 100, 300);
             else if (!strcmp(k, "infinite_flashlight")) s->infinite_flashlight = parse_bool(v);
             else if (!strcmp(k, "quick_save")) s->quick_save = parse_bool(v);
+            else if (!strcmp(k,"adaptive_cpu"))s->adaptive_cpu=parse_bool(v);
             else if (!strcmp(k, "cpu_speed")) s->cpu_pct = clampi(atoi(v), 50, 800);
         } else if (!strcmp(sect, "enemy_damage")) {
             int pct = clampi(atoi(v), 0, ENEMY_DAMAGE_MAX);
@@ -399,6 +401,7 @@ bool settings_save(const Settings *s, const char *path) {
                "quick_save = %s\ncpu_speed = %d\n\n",
             tf[s->sprint], s->sprint_pct, tf[s->infinite_flashlight], tf[s->quick_save],
             s->cpu_pct);
+    fprintf(f,"adaptive_cpu = %s\n\n",tf[s->adaptive_cpu]);
     fprintf(f, "# damage the player takes, percent of the original (all x group)\n"
                "[enemy_damage]\nall = %d\n", s->enemy_damage_pct);
     for (int g = 0; g < DMG_GROUP_COUNT; g++)

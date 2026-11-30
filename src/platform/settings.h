@@ -63,6 +63,7 @@ typedef struct Settings {
     int sprint_pct;
     bool infinite_flashlight;  /* the flashlight battery never runs down */
     bool quick_save;         /* quick save / quick load keys (save states) */
+    bool adaptive_cpu;
     int cpu_pct;             /* emulated CPU speed (frame rate headroom) */
     /* damage the player takes from enemies, percent of the original */
     int enemy_damage_pct;                        /* all enemies */
