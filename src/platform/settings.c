@@ -343,6 +343,7 @@ bool settings_load(Settings *s, const char *path) {
                     s->enemy_damage_group_pct[g] = pct;
         } else if (!strcmp(sect, "mouse")) {
             if (!strcmp(k, "mouse_look")) s->mouse_look = parse_bool(v);
+            else if (!strcmp(k, "vertical_pitch")) s->mouse_full_pitch = !SDL_strcasecmp(v,"full");
             else if (!strcmp(k, "sensitivity")) s->mouse_sens = (float)atof(v);
         } else if (!strcmp(sect, "camera")) {
             /* "responsive_stick" (camera only) from the first version */
@@ -404,8 +405,8 @@ bool settings_save(const Settings *s, const char *path) {
     for (int g = 0; g < DMG_GROUP_COUNT; g++)
         fprintf(f, "%s = %d\n", g_enemy_groups[g].id, s->enemy_damage_group_pct[g]);
     fprintf(f, "\n");
-    fprintf(f, "[mouse]\nmouse_look = %s\nsensitivity = %.2f\n\n", tf[s->mouse_look],
-            (double)s->mouse_sens);
+    fprintf(f, "[mouse]\nmouse_look = %s\nsensitivity = %.2f\nvertical_pitch = %s\n\n", tf[s->mouse_look],
+            (double)s->mouse_sens, s->mouse_full_pitch ? "full" : "vanilla");
     fprintf(f, "[camera]\nresponsive_sticks = %s\nstick_speed = %d\nstick_dead_zone = %d\n"
                "stick_curve = %s\n\n",
             tf[s->stick_direct], s->stick_speed, s->stick_dead_zone,

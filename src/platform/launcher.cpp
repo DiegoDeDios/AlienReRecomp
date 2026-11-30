@@ -1043,6 +1043,9 @@ void draw_controls(ImDrawList *dl) {
                "game's stick input. Click the game window to capture the mouse; F1 releases "
                "it."))
         mark(&c->mouse_look);
+    if(toggle("Full vertical pitch", &c->mouse_full_pitch,
+              "Allow looking straight up and down. Off preserves the original pitch range."))
+        mark(&c->mouse_full_pitch);
     ImGui::BeginDisabled(!c->mouse_look);
     if (slider("Mouse sensitivity", &c->mouse_sens, 1, 20, 0.5f, "%.1f", "How far the view turns per "
                "mouse movement."))
@@ -1158,11 +1161,13 @@ void draw_controls(ImDrawList *dl) {
         settings_defaults(&d);
         settings_default_bindings(c);
         c->mouse_look = d.mouse_look, c->mouse_sens = d.mouse_sens;
+        c->mouse_full_pitch=d.mouse_full_pitch;
         c->stick_direct = d.stick_direct, c->stick_speed = d.stick_speed;
         c->stick_dead_zone = d.stick_dead_zone, c->stick_curve = d.stick_curve;
         memcpy(L.saved->key, c->key, sizeof c->key);
         memcpy(L.saved->pad, c->pad, sizeof c->pad);
         L.saved->mouse_look = c->mouse_look;
+        L.saved->mouse_full_pitch=c->mouse_full_pitch;
         L.saved->mouse_sens = c->mouse_sens;
         L.saved->stick_direct = c->stick_direct;
         L.saved->stick_speed = c->stick_speed;

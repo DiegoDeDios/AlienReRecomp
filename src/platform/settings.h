@@ -69,6 +69,7 @@ typedef struct Settings {
     int enemy_damage_group_pct[DMG_GROUP_COUNT]; /* per kind of enemy */
     /* input */
     bool mouse_look;
+    bool mouse_full_pitch;
     float mouse_sens;
     /* sticks: both read directly (no delay, own dead zone); speed and
      * curve apply to the camera stick */

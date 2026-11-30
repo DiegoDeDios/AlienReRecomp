@@ -748,10 +748,12 @@ void ALIEN_800831E4(CPU *c) {
  * sample's fractional angle in its render shadow, before matrix construction. */
 void ALIEN_8006215C__orig(CPU *c);
 void ALIEN_8006215C(CPU *c) {
+    camera_pitch_adjust(c,g_player_camera_scope);
     if(g_pgxp && g_player_camera_scope && g_camera_mouse_sample) {
         double pitch=(int32_t)c->r[5];
         double residual=g_camera_mouse_sample[1]*(mem_r8(OPTIONS+0x0E)?-1.0:1.0);
-        if((pitch>=600 && residual>0) || (pitch<=-600 && residual<0))residual=0;
+        int limit=g_cam_mouse_full_pitch?1024:600;
+        if((pitch>=limit && residual>0) || (pitch<=-limit && residual<0))residual=0;
         transform_gpr_set(4,(int32_t)c->r[4]-g_camera_mouse_sample[0],c->r[4]);
         transform_gpr_set(5,pitch+residual,c->r[5]);
     }

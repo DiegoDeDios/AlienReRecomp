@@ -535,6 +535,7 @@ static float settings_aspect(const Settings *c) {
 }
 
 static void apply_camera(const Settings *c) {
+    g_cam_mouse_full_pitch=c->mouse_full_pitch;
     g_stick_direct = c->stick_direct;
     g_cam_stick_speed = c->stick_speed;
     g_stick_dead_zone = c->stick_dead_zone;
@@ -617,7 +618,7 @@ static void apply_live(void) {
         LOGI("overlay", "mouse look %s, sensitivity %.1f", c->mouse_look ? "on" : "off",
              (double)c->mouse_sens);
     }
-    if (c->stick_direct != a->stick_direct || c->stick_speed != a->stick_speed ||
+    if (c->mouse_full_pitch != a->mouse_full_pitch || c->stick_direct != a->stick_direct || c->stick_speed != a->stick_speed ||
         c->stick_dead_zone != a->stick_dead_zone || c->stick_curve != a->stick_curve) {
         apply_camera(c);
         LOGI("overlay", "sticks: %s, dead zone %d%%; camera stick speed %d%%, curve %s",

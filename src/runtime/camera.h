@@ -7,6 +7,10 @@
  */
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
+extern bool g_cam_mouse_full_pitch;
+struct CPU;
+bool camera_pitch_adjust(struct CPU *c,uint32_t player);
 
 #ifdef __cplusplus
 extern "C" {
