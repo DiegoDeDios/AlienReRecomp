@@ -38,6 +38,25 @@ uint32_t guest_geometry_instruction(CPU*c,uint32_t pc,uint32_t w) {
         if(c->r[8]<64)c->r[8]=64; /* keep recovered models behind HUD */
         return 0;
     }
+    /* Dynamic effect quads (blood/acid decals) use a separate flat FT4
+     * builder. Its average saturated SZ cutoff discards the whole quad as
+     * pitch moves the average across 256, even with visible corners. The
+     * packet already holds all four precise corners at an 8-byte stride.
+     * Keep their near-plane intersection for geometric clipping on the GPU.
+     * Retain the far cutoff, blending, texture and original relative order. */
+    if(pc==0x800A56B4u && w==0x14200010u && c->r[8]<256u) {
+        uint32_t packet=c->r[7]&0x1fffffffu;
+        if(packet<4 || packet>sizeof g_ram-40 || (packet&3))return w;
+        bool front=false;
+        for(int i=0;i<4;i++) {
+            uint32_t a=packet+8u+8u*(uint32_t)i;PgxpVtx v;
+            if(!pgxp_lookup(a,mem_r32(a),&v) || v.space!=1)return w;
+            front|=v.w>=1.0;
+        }
+        if(!front)return w;
+        if(c->r[8]<64u)c->r[8]=64u; /* preserve HUD's reserved OT slots */
+        return 0;
+    }
     static const struct {uint32_t screen,near; int count;} sites[]={
         {0x800A6118u,0x800A616Cu,4}, {0x800A655Cu,0x800A65A0u,3},
         {0x800A68DCu,0x800A6930u,4}, {0x800A6D90u,0x800A6DD4u,3},
