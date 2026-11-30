@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "../render/color_adjust.h"
 
 #include "../runtime/enemy_damage.h"
 
@@ -47,6 +48,7 @@ typedef struct Settings {
     char disc[1024];         /* .cue sheet of the player's disc image */
     bool skip_intro;         /* start ALIEN.BIN directly (no logos/FMV) */
     /* video */
+    ColorAdjust color;
     bool widescreen;
     int aspect_w, aspect_h;  /* widescreen aspect, e.g. 16:9 */
     int fov;                 /* horizontal field of view in degrees, 0 = original */

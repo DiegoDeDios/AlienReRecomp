@@ -130,6 +130,7 @@ void settings_defaults(Settings *s) {
     s->enemy_damage_pct = 100;
     for (int g = 0; g < DMG_GROUP_COUNT; g++)
         s->enemy_damage_group_pct[g] = 100;
+    s->color=color_adjust_default();
     s->mouse_look = true;
     s->mouse_sens = 6.0f;
     s->stick_direct = true;
@@ -325,6 +326,10 @@ bool settings_load(Settings *s, const char *path) {
             else if (!strcmp(k, "fullscreen")) s->fullscreen = parse_bool(v);
             else if (!strcmp(k, "show_fps")) s->show_fps = parse_bool(v);
             else if (!strcmp(k, "fov")) s->fov = !strcmp(v, "original") ? 0 : clampi(atoi(v), 0, SETTINGS_FOV_MAX);
+            else if (!strcmp(k, "brightness")) s->color.brightness=(float)atof(v);
+            else if (!strcmp(k, "gamma")) s->color.gamma=(float)atof(v);
+            else if (!strcmp(k, "contrast")) s->color.contrast=(float)atof(v);
+            else if (!strcmp(k, "saturation")) s->color.saturation=(float)atof(v);
             else if (!strcmp(k, "gpu_driver") &&
                      (!strcmp(v, "auto") || !strcmp(v, "vulkan") || !strcmp(v, "direct3d12")))
                 snprintf(s->gpu_driver, sizeof s->gpu_driver, "%s", v);
@@ -372,6 +377,7 @@ bool settings_load(Settings *s, const char *path) {
         }
     }
     fclose(f);
+    s->color=color_adjust_clamp(s->color);
     if (s->mouse_sens < 0.5f) s->mouse_sens = 0.5f;
     if (s->mouse_sens > 30.0f) s->mouse_sens = 30.0f;
     return true;
@@ -391,10 +397,13 @@ bool settings_save(const Settings *s, const char *path) {
         snprintf(fov, sizeof fov, "original");
     fprintf(f, "[video]\nwidescreen = %s\naspect = %d:%d\nfov = %s\ninternal_scale = %d\n"
                "pgxp = %s\nhd_textures = %s\nvsync = %s\nsmooth = %s\nfullscreen = %s\nshow_fps = %s\n"
-               "gpu_driver = %s\n\n",
+               "gpu_driver = %s\n",
             tf[s->widescreen], s->aspect_w, s->aspect_h, fov, s->internal_scale,
             tf[s->pgxp], tf[s->hd_textures], tf[s->vsync], tf[s->smooth], tf[s->fullscreen], tf[s->show_fps],
             s->gpu_driver);
+    ColorAdjust color=color_adjust_clamp(s->color);
+    fprintf(f,"brightness = %.2f\ngamma = %.2f\ncontrast = %.2f\nsaturation = %.2f\n\n",
+            (double)color.brightness,(double)color.gamma,(double)color.contrast,(double)color.saturation);
     fprintf(f, "[gameplay]\nsprint = %s\nsprint_speed = %d\ninfinite_flashlight = %s\n"
                "quick_save = %s\ncpu_speed = %d\n\n",
             tf[s->sprint], s->sprint_pct, tf[s->infinite_flashlight], tf[s->quick_save],

@@ -889,6 +889,19 @@ void draw_settings(ImDrawList *dl) {
     if (toggle("Show frame rate", &c->show_fps, "Show the game's frame rate in the window title."))
         mark(&c->show_fps);
 
+    section("COLOR");
+    if(slider("Brightness",&c->color.brightness,COLOR_BRIGHTNESS_MIN,COLOR_BRIGHTNESS_MAX,1,"%+.0f%%",
+              "Raises or lowers the image's black level. 0% preserves the original brightness."))
+        mark(&c->color.brightness);
+    if(slider("Gamma",&c->color.gamma,COLOR_GAMMA_MIN,COLOR_GAMMA_MAX,0.05f,"%.2f",
+              "Higher values brighten midtones while keeping black and white fixed. Default: 1.00."))
+        mark(&c->color.gamma);
+    if(slider("Contrast",&c->color.contrast,COLOR_FACTOR_MIN,COLOR_FACTOR_MAX,5,"%.0f%%",
+              "Controls the difference between dark and bright tones. Default: 100%."))
+        mark(&c->color.contrast);
+    if(slider("Saturation",&c->color.saturation,COLOR_FACTOR_MIN,COLOR_FACTOR_MAX,5,"%.0f%%",
+              "Controls colour intensity. 0% is grayscale; 100% preserves the original colours."))
+        mark(&c->color.saturation);
     section("GAMEPLAY");
     if (toggle("Sprint", &c->sprint,
                "Hold Shift (or click the left stick on a controller) to move faster. "

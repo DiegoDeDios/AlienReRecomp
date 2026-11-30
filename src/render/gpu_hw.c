@@ -63,6 +63,7 @@ static struct {
     SDL_GPUDevice *dev;
     SDL_Window *win;
     RenderConfig cfg;
+    ColorAdjust color;
     int S;
     SDL_GPUTexture *vram, *vram_read, *upload, *tmp, *offscreen;
     int off_w, off_h;
@@ -1070,9 +1071,11 @@ static void display_pass(SDL_GPUTexture *target, SDL_GPUGraphicsPipeline *pipe,
         SDL_GPUTextureSamplerBinding ts = {H.vram,
                                            H.cfg.smooth ? H.linear : H.nearest};
         SDL_BindGPUFragmentSamplers(rp, 0, &ts, 1);
-        struct { float rect[4]; float scale; uint32_t rgb24; float pad[2]; } u = {
+        struct { float rect[4]; float scale; uint32_t rgb24; float pad[2]; float color[4]; } u = {
             {(float)d.x, (float)d.y, (float)d.w, (float)d.h},
-            (float)H.S, d.rgb24 ? 1u : 0u, {0, 0}};
+            (float)H.S, d.rgb24 ? 1u : 0u, {0, 0},
+            {H.color.brightness/100.0f,1.0f/H.color.gamma,
+             H.color.contrast/100.0f,H.color.saturation/100.0f}};
         SDL_PushGPUFragmentUniformData(H.cmd, 0, &u, sizeof u);
         SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
     }
@@ -1254,6 +1257,7 @@ bool render_capture_window(uint8_t **rgb, int *w, int *h) {
 }
 
 void render_set_smooth(bool smooth) { H.cfg.smooth = smooth; }
+void render_set_color(ColorAdjust color) { H.color=color_adjust_clamp(color); }
 
 void render_hold_display_aspect(bool hold) {
     if (hold && !H.hold_aspect) {
@@ -1267,6 +1271,7 @@ void render_hold_display_aspect(bool hold) {
 bool render_init(SDL_Window *win, const RenderConfig *cfg) {
     memset(&H, 0, sizeof H);
     H.cfg = *cfg;
+    H.color=color_adjust_default();
     H.S = cfg->software ? 1 : (cfg->scale < 1 ? 1 : cfg->scale);
     H.win = win;
     static const ShaderBlob *const shaders[] = {&k_draw_vert, &k_draw_frag, &k_blit_vert,

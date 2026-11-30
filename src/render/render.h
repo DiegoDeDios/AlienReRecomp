@@ -5,6 +5,7 @@
 #pragma once
 #include <SDL3/SDL.h>
 #include <stdbool.h>
+#include "color_adjust.h"
 #include <stdint.h>
 
 #include "shader_blob.h"
@@ -60,6 +61,7 @@ SDL_GPUTextureFormat render_window_format(void);
 bool render_capture_window(uint8_t **rgb, int *w, int *h);
 /* Settings that can change while the game runs. */
 void render_set_smooth(bool smooth);
+void render_set_color(ColorAdjust color);
 /* Keep showing the current frame at its current aspect ratio (paused game
  * under the overlay) even if the widescreen settings change meanwhile. */
 void render_hold_display_aspect(bool hold);

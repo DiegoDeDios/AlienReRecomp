@@ -564,6 +564,8 @@ static void apply_live(void) {
         else
             LOGI("overlay", "widescreen off (4:3)");
     }
+    if (memcmp(&c->color,&a->color,sizeof c->color))
+        render_set_color(c->color);
     if (c->smooth != a->smooth) {
         opt.smooth = c->smooth;
         render_set_smooth(c->smooth);
@@ -1502,6 +1504,7 @@ int main(int argc, char **argv) {
         }
     }
     load_texture_packs();
+    render_set_color(g_cfg.color);
     g_rgb = malloc(1024 * 512 * 3);
 
     static CPU cpu;
