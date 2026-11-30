@@ -59,3 +59,11 @@ void projection_viewport(int width, int height) {
 ProjectionScale projection_scale(void) {
     return g_projection_weapon ? weapon_scale : world_scale;
 }
+
+float projection_mouse_y_scale(void) {
+    /* Equal mouse counts should move the image equally on both axes. The
+     * authored camera scales Y by 4/5; account for the actual pixel aspect.
+     * In the normalized formula this is already one. */
+    double physical=(double)view_height*(4.0/3.0)/(double)view_width;
+    return (float)(world_scale.x*physical/(world_scale.y*0.8));
+}

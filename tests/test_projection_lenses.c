@@ -17,5 +17,8 @@ int main(void) {
     for(int w=256;w<=640;w+=64) {
         projection_viewport(w,240);a=projection_scale();assert(isfinite(a.x) && isfinite(a.y));
     }
+    projection_viewport(384,240);projection_configure(false,90,90);
+    assert(fabs(projection_mouse_y_scale()-(240.0*4/3/(384*.8)))<1e-7);
+    projection_configure(true,90,90);assert(fabs(projection_mouse_y_scale()-1)<1e-7);
     return 0;
 }

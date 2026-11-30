@@ -21,6 +21,7 @@ float projection_clamp_fov(float degrees);
 void projection_configure(bool modern, float world, float weapon);
 void projection_viewport(int width, int height);
 ProjectionScale projection_scale(void);
+float projection_mouse_y_scale(void);
 
 #ifdef __cplusplus
 }

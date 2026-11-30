@@ -261,7 +261,7 @@ static void mouse_look(float dx, float dy) {
         g_cam_mouse_x = g_cam_mouse_y = 0;
     float k = opt.mouse_sens * MOUSE_LOOK_UNITS;
     g_cam_mouse_x += dx * k;
-    g_cam_mouse_y += dy * k;
+    g_cam_mouse_y += dy * k * projection_mouse_y_scale();
     if (fabsf(g_cam_mouse_x) > 4096) g_cam_mouse_x = copysignf(4096, g_cam_mouse_x);
     if (fabsf(g_cam_mouse_y) > 4096) g_cam_mouse_y = copysignf(4096, g_cam_mouse_y);
 }
