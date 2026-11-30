@@ -730,3 +730,7 @@ void ALIEN_800A5AE0(CPU*c) {int old=guest_model_begin(c);if(!model_render(c,fals
 
 void ALIEN_800A5CF0__orig(CPU*c);
 void ALIEN_800A5CF0(CPU*c) {int old=guest_model_begin(c);if(!model_render(c,true))ALIEN_800A5CF0__orig(c);guest_model_end(old);}
+
+void ALIEN_800A5F84__orig(CPU*c);
+void interp_run(CPU*c,uint32_t pc,uint32_t stop_ra);
+void ALIEN_800A5F84(CPU*c){if(!world_quad_render(c,interp_run))ALIEN_800A5F84__orig(c);}

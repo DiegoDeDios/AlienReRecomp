@@ -20,3 +20,4 @@
 80020848 wrap  # first-person weapon pass (keeps the original projection)
 800a5ae0 wrap  # open mesh reverse side classification
 800a5cf0 wrap  # warped open mesh reverse side classification
+800a5f84 wrap  # native world quad construction

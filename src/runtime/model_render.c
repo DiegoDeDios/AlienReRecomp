@@ -127,3 +127,72 @@ bool model_render(CPU *c,bool warped) {
     #undef REG
     return true;
 }
+
+bool world_quad_render(CPU*c,void(*near)(CPU*,uint32_t,uint32_t)) {
+    uint32_t faces=c->r[4]&0x1fffffff,vertices=c->r[5]&0x1fffffff,n=c->r[6];
+    if(mem_r32(0xa5f84)!=0x3c0f1f80 || mem_r32(0xa6040)!=0x4a280030 ||
+       mem_r32(0xa621c)!=0x14200029 || mem_r32(0xa62c0)!=0xade30044 ||
+       !near || !n || n>8192 || faces<4 || faces+12*n>sizeof g_ram ||
+       vertices<4 || vertices+262152>sizeof g_ram)return false;
+    #undef R
+    #define R c->r
+    write_reg(c,15,0x1f800000);
+    for(int i=0;i<8;i++)store_reg(c,16+i,15,100+4*i);
+    store_reg(c,24,15,132);store_reg(c,27,15,136);store_reg(c,28,15,140);store_reg(c,31,15,144);write_reg(c,28,R[15]);
+    load_reg(c,16,28,72,false);load_reg(c,17,28,76,false);write_reg(c,17,R[17]-R[16]);
+    write_reg(c,23,0xa872c);load_reg(c,3,28,68,false);load_reg(c,2,28,64,false);load_reg(c,27,23,0,false);write_reg(c,23,R[2]);
+    do {
+        write_reg(c,1,R[3]<R[27]);load_reg(c,8,4,0,false);if(!R[1])break;
+        load_reg(c,13,4,4,false);load_reg(c,15,4,8,false);
+        write_reg(c,9,((R[8]&65535)<<2)+R[5]);write_reg(c,10,((R[8]>>16)<<2)+R[5]);
+        write_reg(c,11,((R[13]&65535)<<2)+R[5]);
+        const int bases[3]={9,10,11};for(int i=0;i<3;i++)for(int j=0;j<2;j++)load_gte(c,i*2+j,bases[i],j*4);
+        write_reg(c,12,((R[13]>>16)<<2)+R[5]);command(c,0x800a6040,0x280030);
+        write_reg(c,13,R[15]&65535);bool palette=R[13]!=R[23];write_reg(c,23,R[13]);
+        if(palette) {write_reg(c,13,R[13]+R[7]);load_reg(c,20,13,0,false);load_reg(c,21,13,4,false);load_reg(c,22,13,8,false);}
+        store_reg(c,20,3,12);store_reg(c,21,3,24);store_reg(c,22,3,36);write_reg(c,8,R[22]>>16);store_reg(c,8,3,48);
+        command(c,0x800a6074,0x1400006);write_reg(c,19,0x40004000);write_reg(c,18,R[19]<<1);write_reg(c,1,0xc0000000);
+        write_reg(c,13,R[15]&R[1]);write_reg(c,14,R[13]<<1);from_gte(c,8,24);write_reg(c,8,(R[8]^R[14])&R[13]);
+        bool reject=(int32_t)R[8]<0;from_gte(c,24,8);if(reject)goto next_quad;
+        load_gte(c,0,12,0);load_gte(c,1,12,4);from_gte(c,13,12);from_gte(c,14,13);store_reg(c,13,3,8);
+        command(c,0x800a60bc,0x180001);store_reg(c,14,3,20);
+        for(int i=0;i<4;i++) {
+            int reg=i&1?14:13;
+            if(i==2)from_gte(c,13,13);
+            if(i==3)from_gte(c,14,14);
+            if(i>=2)store_reg(c,reg,3,8+12*i);
+            write_reg(c,reg,R[reg]-R[16]);write_reg(c,18,R[18]&R[reg]);
+            write_reg(c,reg,R[17]-R[reg]);write_reg(c,19,R[19]&R[reg]);
+        }
+        write_reg(c,18,R[19]|R[18]);
+        uint32_t screen=guest_geometry_instruction(c,0x800a6118,0x16400057);
+        reject=screen && (screen>>26==4 || R[18]);from_gte(c,18,16);if(reject)goto next_quad;
+        from_gte(c,19,17);write_reg(c,13,R[19]-R[18]);write_reg(c,14,(int32_t)R[13]<0?R[18]:R[19]);
+        from_gte(c,18,18);from_gte(c,19,19);write_reg(c,13,R[18]-R[14]);
+        bool less=(int32_t)R[13]<0;write_reg(c,13,R[19]-R[14]);
+        if(!less) {write_reg(c,14,R[18]);write_reg(c,13,R[19]-R[14]);}
+        if((int32_t)R[13]>=0)write_reg(c,14,R[19]);
+        write_reg(c,14,(uint32_t)((int32_t)R[14]>>1));write_reg(c,8,256);write_reg(c,1,(int32_t)R[14]<(int32_t)R[8]);
+        uint32_t close=guest_geometry_instruction(c,0x800a616c,0x14200042);
+        reject=close && R[1];write_reg(c,13,12288);if(reject)goto next_quad;
+        write_reg(c,1,R[13]<R[14]);reject=R[1]!=0;write_reg(c,14,R[14]&0x3ffc);if(reject)goto next_quad;
+        const int colors[4]={12,9,10,11};const uint32_t pcs[4]={0x800a6198,0x800a61c4,0x800a61e8,0x800a620c};
+        for(int i=0;i<4;i++) {
+            if(i)to_gte(c,8,24);
+            for(int j=0;j<3;j++)load_gte(c,9+j,28,80+j*4);
+            load_gte(c,6,colors[i],8);command(c,pcs[i],0x680029);
+            if(!i)store_gte(c,22,3,40);
+        }
+        write_reg(c,12,2816);write_reg(c,1,R[14]<R[12]);write_reg(c,12,R[3]);
+        if(R[1]) {near(c,0x800a62c4,0x800a6278);goto next_quad;}
+        write_reg(c,11,0x0c000000);write_reg(c,14,R[14]+R[2]);load_reg(c,9,14,0,false);write_reg(c,9,R[9]|R[11]);store_reg(c,9,3,0);store_reg(c,12,14,0);
+        write_reg(c,1,0x02000000);write_reg(c,15,R[15]&R[1]);from_gte(c,8,20);
+        write_reg(c,1,0xffffff);write_reg(c,8,R[8]&R[1]);write_reg(c,1,0x3c000000);write_reg(c,8,R[8]|R[1]|R[15]);store_reg(c,8,3,4);
+        store_gte(c,21,3,16);store_gte(c,22,3,28);write_reg(c,3,R[3]+52);
+        next_quad:write_reg(c,6,R[6]-1);write_reg(c,4,R[4]+12);
+    }while(R[6]);
+    write_reg(c,15,R[28]);for(int i=0;i<8;i++)load_reg(c,16+i,15,100+i*4,false);
+    load_reg(c,24,15,132,false);load_reg(c,27,15,136,false);load_reg(c,28,15,140,false);load_reg(c,31,15,144,false);store_reg(c,3,15,68);c->pc=0x800a62c0;
+    #undef R
+    return true;
+}
