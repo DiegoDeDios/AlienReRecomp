@@ -29,6 +29,7 @@
 #include "../runtime/psx.h"
 #include "../runtime/widescreen.h"
 #include "render.h"
+#include "atlas_uv.h"
 
 /* shaders: GLSL sources in shaders/, compiled for every backend by
  * tools/compile_shaders.py */
@@ -607,6 +608,12 @@ static inline uint8_t clip_color(float c) {
  * garbage positions with affine texturing: near walls at the screen edge
  * smear and bend. Clipped in homogeneous space, the visible part is an
  * exact projection, drawn with perspective-correct texturing. */
+static void preserve_constant_uv(HwVertex *vertices,int count,const GVtx source[3]) {
+    uint8_t u[3],v[3];for(int i=0;i<3;i++){u[i]=source[i].u;v[i]=source[i].v;}
+    uint32_t coords,flags=atlas_constant_axes(u,v,&coords);
+    for(int i=0;i<count;i++){vertices[i].info[1]|=coords;vertices[i].info[2]|=flags;}
+}
+
 static void hw_triangle_clipped(const GpuState *s, const GVtx v[3],
                                 uint32_t flags, uint16_t clut, uint16_t tpage,
                                 uint32_t info0, uint32_t tw) {
@@ -642,6 +649,7 @@ static void hw_triangle_clipped(const GpuState *s, const GVtx v[3],
             o->info[3] = 0;
         }
     }
+    preserve_constant_uv(hv,m,v);
     emit(hv, m, flags, tpage, s);
 }
 
@@ -691,6 +699,7 @@ static void hw_triangle(const GpuState *s, const GVtx v[3], uint32_t flags,
         if (all_precise)
             hv[i].w = persp_w(v[i].fz);
     }
+    preserve_constant_uv(hv,3,v);
     emit(hv, 3, flags, tpage, s);
 }
 
