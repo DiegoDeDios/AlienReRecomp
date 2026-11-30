@@ -11,6 +11,7 @@
 #include "savestate.h"
 #include "texrep.h"
 #include "widescreen.h"
+#include "projection.h"
 
 uint16_t g_vram[VRAM_W * VRAM_H];
 const GpuBackend *g_gpu_backend = &g_gpu_sw;
@@ -772,6 +773,8 @@ void gpu_vblank(void) {
         D.field = !D.field;
     else
         D.field = false;
+    DisplayInfo view;gpu_display_info(&view);
+    projection_viewport(view.w,view.h);
     g_gpu_frame_counter++;
     if (g_gpu_backend->end_frame)
         g_gpu_backend->end_frame();

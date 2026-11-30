@@ -240,7 +240,6 @@ extern bool g_infinite_flashlight; /* flashlight battery never runs down */
 void cpu_budget_configure(uint32_t scale);
 void cpu_budget_host_time(uint64_t ns);
 
-extern int g_fov_deg;      /* horizontal field of view on screen, degrees (0 = original) */
 #define FOV_MAX_DEG 100
 /* the game's own horizontal field of view for a widescreen scale (g_ws_k) */
 double fov_original_deg(double ws_k);

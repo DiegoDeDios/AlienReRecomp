@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,6 +131,7 @@ void settings_defaults(Settings *s) {
     s->enemy_damage_pct = 100;
     for (int g = 0; g < DMG_GROUP_COUNT; g++)
         s->enemy_damage_group_pct[g] = 100;
+    s->world_fov=s->weapon_fov=PROJECTION_ORIGINAL_FOV;
     s->mouse_look = true;
     s->mouse_sens = 6.0f;
     s->stick_direct = true;
@@ -289,6 +291,7 @@ bool settings_load(Settings *s, const char *path) {
     FILE *f = fopen(path, "r");
     if (!f)
         return false;
+    bool world_configured=false;
     char line[1300], sect[32] = "";
     while (fgets(line, sizeof line, f)) {
         trim(line);
@@ -324,6 +327,8 @@ bool settings_load(Settings *s, const char *path) {
             else if (!strcmp(k, "smooth")) s->smooth = parse_bool(v);
             else if (!strcmp(k, "fullscreen")) s->fullscreen = parse_bool(v);
             else if (!strcmp(k, "show_fps")) s->show_fps = parse_bool(v);
+            else if (!strcmp(k,"world_fov")) {s->world_fov=projection_clamp_fov(strtof(v,NULL));world_configured=true;}
+            else if (!strcmp(k,"weapon_fov")) s->weapon_fov=projection_clamp_fov(strtof(v,NULL));
             else if (!strcmp(k, "fov")) s->fov = !strcmp(v, "original") ? 0 : clampi(atoi(v), 0, SETTINGS_FOV_MAX);
             else if (!strcmp(k, "gpu_driver") &&
                      (!strcmp(v, "auto") || !strcmp(v, "vulkan") || !strcmp(v, "direct3d12")))
@@ -372,6 +377,11 @@ bool settings_load(Settings *s, const char *path) {
         }
     }
     fclose(f);
+    if(!world_configured && s->fov>0) {
+        double aspect=s->widescreen && s->aspect_w>0 && s->aspect_h>0 ? (double)s->aspect_w/s->aspect_h : 4.0/3.0;
+        double k=aspect>4.0/3.0 ? (4.0/3.0)/aspect : 1.0;
+        s->world_fov=projection_clamp_fov((float)(atan(tan(s->fov*3.14159265358979323846/360.0)*k)*360.0/3.14159265358979323846));
+    }
     if (s->mouse_sens < 0.5f) s->mouse_sens = 0.5f;
     if (s->mouse_sens > 30.0f) s->mouse_sens = 30.0f;
     return true;
@@ -391,10 +401,11 @@ bool settings_save(const Settings *s, const char *path) {
         snprintf(fov, sizeof fov, "original");
     fprintf(f, "[video]\nwidescreen = %s\naspect = %d:%d\nfov = %s\ninternal_scale = %d\n"
                "pgxp = %s\nhd_textures = %s\nvsync = %s\nsmooth = %s\nfullscreen = %s\nshow_fps = %s\n"
-               "gpu_driver = %s\n\n",
+               "gpu_driver = %s\n",
             tf[s->widescreen], s->aspect_w, s->aspect_h, fov, s->internal_scale,
             tf[s->pgxp], tf[s->hd_textures], tf[s->vsync], tf[s->smooth], tf[s->fullscreen], tf[s->show_fps],
             s->gpu_driver);
+    fprintf(f,"world_fov = %.6f\nweapon_fov = %.6f\n\n",(double)s->world_fov,(double)s->weapon_fov);
     fprintf(f, "[gameplay]\nsprint = %s\nsprint_speed = %d\ninfinite_flashlight = %s\n"
                "quick_save = %s\ncpu_speed = %d\n\n",
             tf[s->sprint], s->sprint_pct, tf[s->infinite_flashlight], tf[s->quick_save],

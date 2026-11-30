@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "../runtime/projection.h"
 
 #include "../runtime/enemy_damage.h"
 
@@ -49,6 +50,7 @@ typedef struct Settings {
     /* video */
     bool widescreen;
     int aspect_w, aspect_h;  /* widescreen aspect, e.g. 16:9 */
+    float world_fov,weapon_fov;
     int fov;                 /* horizontal field of view in degrees, 0 = original */
     int internal_scale;      /* GPU internal resolution multiplier */
     bool pgxp;

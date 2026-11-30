@@ -591,10 +591,8 @@ static void apply_live(void) {
         g_infinite_flashlight = c->infinite_flashlight;
         LOGI("overlay", "infinite flashlight %s", c->infinite_flashlight ? "on" : "off");
     }
-    if (c->fov != a->fov) {
-        g_fov_deg = c->fov;
-        LOGI("overlay", "field of view %d", c->fov);
-    }
+    if(c->world_fov!=a->world_fov || c->weapon_fov!=a->weapon_fov)
+        projection_configure(c->world_fov,c->weapon_fov);
     if (c->enemy_damage_pct != a->enemy_damage_pct ||
         memcmp(c->enemy_damage_group_pct, a->enemy_damage_group_pct,
                sizeof c->enemy_damage_group_pct)) {
@@ -1103,7 +1101,7 @@ static void parse_args(int argc, char **argv) {
                    "  --cpu-speed PCT emulated CPU speed in percent (default 300; 100 = original)\n"
                    "  --sprint-speed PCT  movement speed while Shift is held (default 190; 100 = off)\n"
                    "  --no-infinite-flashlight  the flashlight battery runs down as in the original\n"
-                   "  --fov DEG       horizontal field of view in degrees, up to 100 (default:\n"
+                   "  --fov DEG       world horizontal FOV at 4:3, 30 to 130 degrees (default:\n"
                    "                  original, 67 at 16:9 and 53 at 4:3)\n"
                    "  --enemy-damage PCT|GROUP=PCT  damage taken from enemies (default 100;\n"
                    "                  groups as in config.ini [enemy_damage]; repeatable)\n"
@@ -1211,12 +1209,14 @@ static void parse_args(int argc, char **argv) {
         } else if (!strcmp(a, "--no-infinite-flashlight")) {
             g_cfg.infinite_flashlight = false;
         } else if (!strcmp(a, "--fov") && v) {
-            g_cfg.fov = !strcmp(v, "original") ? 0 : atoi(v);
-            if (g_cfg.fov < 0 || g_cfg.fov > SETTINGS_FOV_MAX) {
-                fprintf(stderr, "bad --fov %s (degrees up to %d, or original)\n", v,
-                        SETTINGS_FOV_MAX);
+            char *end;
+            float value = !strcmp(v, "original") ? PROJECTION_ORIGINAL_FOV : strtof(v, &end);
+            if (strcmp(v, "original") && (end == v || *end || !isfinite(value) ||
+                value < PROJECTION_FOV_MIN || value > PROJECTION_FOV_MAX)) {
+                fprintf(stderr, "bad --fov %s (30 to 130 degrees at 4:3, or original)\n", v);
                 exit(1);
             }
+            g_cfg.world_fov = value;
             i++;
         } else if (!strcmp(a, "--enemy-damage") && v) {
             /* PCT (all enemies) or GROUP=PCT */
@@ -1343,6 +1343,7 @@ static void parse_args(int argc, char **argv) {
 
 /* Runtime values from the settings (after the launcher). */
 static void apply_settings(const Settings *c) {
+    projection_configure(c->world_fov,c->weapon_fov);
     opt.aspect = settings_aspect(c);
     opt.render_scale = c->internal_scale;
     opt.no_pgxp = !c->pgxp;
@@ -1352,7 +1353,6 @@ static void apply_settings(const Settings *c) {
     opt.mouse_sens = c->mouse_sens;
     g_sprint_pct = c->sprint ? c->sprint_pct : 100;
     g_infinite_flashlight = c->infinite_flashlight;
-    g_fov_deg = c->fov;
     cpu_budget_configure(cycle_scale_for(c->cpu_pct));
     g_enemy_damage_pct = c->enemy_damage_pct;
     memcpy(g_enemy_damage_group_pct, c->enemy_damage_group_pct, sizeof g_enemy_damage_group_pct);
