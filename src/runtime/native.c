@@ -6,6 +6,7 @@
 #include <stdlib.h>
 
 #include "camera.h"
+#include "effect_pool.h"
 #include "enemy_damage.h"
 #include "pgxp.h"
 #include "psx.h"
@@ -719,4 +720,13 @@ void ALIEN_80080FE4(CPU *c) {
     light_update_limited(c);
     if (every_other)
         mem_w32(FRAME_STEP, 1);
+}
+
+void ALIEN_80014ED8__orig(CPU*c);
+void ALIEN_80014ED8(CPU*c) {
+    if(!effect_pool_allocate(c,false))ALIEN_80014ED8__orig(c);
+}
+void ALIEN_80014FD8__orig(CPU*c);
+void ALIEN_80014FD8(CPU*c) {
+    if(!effect_pool_allocate(c,true))ALIEN_80014FD8__orig(c);
 }
