@@ -10,6 +10,7 @@
 #include "pgxp.h"
 #include "psx.h"
 #include "guest_geometry.h"
+#include "model_render.h"
 #include "savestate.h"
 #include "automap.h"
 #include "widescreen.h"
@@ -725,7 +726,7 @@ void ALIEN_80080FE4(CPU *c) {
 }
 
 void ALIEN_800A5AE0__orig(CPU*c);
-void ALIEN_800A5AE0(CPU*c) {int previous=guest_model_begin(c);ALIEN_800A5AE0__orig(c);guest_model_end(previous);}
+void ALIEN_800A5AE0(CPU*c) {int old=guest_model_begin(c);if(!model_render(c,false))ALIEN_800A5AE0__orig(c);guest_model_end(old);}
 
 void ALIEN_800A5CF0__orig(CPU*c);
-void ALIEN_800A5CF0(CPU*c) {int previous=guest_model_begin(c);ALIEN_800A5CF0__orig(c);guest_model_end(previous);}
+void ALIEN_800A5CF0(CPU*c) {int old=guest_model_begin(c);if(!model_render(c,true))ALIEN_800A5CF0__orig(c);guest_model_end(old);}

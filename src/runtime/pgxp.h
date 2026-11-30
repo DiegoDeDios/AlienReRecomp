@@ -12,6 +12,7 @@
  * stale entries never leak into rendering.
  */
 #pragma once
+#include "transform.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -69,3 +70,10 @@ void pgxp_lw(int rt, uint32_t addr);
 void pgxp_sw(uint32_t addr, int rt);
 void pgxp_mov(int rd, int rs);
 bool pgxp_gte_triangle(const uint32_t sxy[3],PgxpVtx out[3]);
+typedef struct PgxpRegisters {
+    PgxpVtx gte[3],gpr[32];
+    TransformRegisters transform;
+} PgxpRegisters;
+void pgxp_registers_save(PgxpRegisters *p);
+void pgxp_registers_restore(const PgxpRegisters *p);
+void pgxp_add_xy(int rd,int rs,int rt);

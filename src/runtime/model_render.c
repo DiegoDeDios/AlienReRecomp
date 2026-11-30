@@ -1,0 +1,129 @@
+/* Native lit-model packet construction. The mesh, palette, distortion table
+ * and GTE program still come from the disc at runtime. This is presentation
+ * work: AI, collision, damage, scheduler and the emulated CPU setting stay on
+ * their existing paths. All geometry/lighting and precision hooks are shared
+ * with the interpreter. */
+#include "model_render.h"
+#include "pgxp.h"
+#include "guest_geometry.h"
+
+
+static void write_reg(CPU *c,int reg,uint32_t value) {
+    if(g_pgxp)transform_commit(0,UINT32_MAX,reg,value);
+    c->r[reg]=value;
+}
+static void load_reg(CPU *c,int reg,int base,int offset,bool half) {
+    uint32_t w=((half?0x21u:0x23u)<<26)|(base<<21)|(reg<<16)|(uint16_t)offset;
+    if(g_pgxp)transform_instruction(0,w);
+    uint32_t address=c->r[base]+offset;
+    c->r[reg]=half?(uint32_t)(int32_t)(int16_t)mem_r16(address):mem_r32(address);
+    if(g_pgxp && !half)pgxp_lw(reg,address);
+}
+static void store_reg(CPU *c,int reg,int base,int offset) {
+    if(g_pgxp)transform_instruction(0,(0x2bu<<26)|(base<<21)|(reg<<16)|(uint16_t)offset);
+    uint32_t address=c->r[base]+offset;mem_w32(address,c->r[reg]);
+    if(g_pgxp)pgxp_sw(address,reg);
+}
+static void load_gte(CPU *c,int reg,int base,int offset) {
+    if(g_pgxp)transform_instruction(0,(0x32u<<26)|(base<<21)|(reg<<16)|(uint16_t)offset);
+    gte_write_data(c,reg,mem_r32(c->r[base]+offset));
+    if(g_pgxp && reg>=12 && reg<=15)pgxp_lwc2(reg,c->r[base]+offset);
+}
+static void from_gte(CPU *c,int reg,int data) {
+    if(g_pgxp)transform_instruction(0,(0x12u<<26)|(reg<<16)|(data<<11));
+    c->r[reg]=gte_read_data(c,data);
+    if(g_pgxp && data>=12 && data<=15)pgxp_mfc2(reg,data);
+}
+static void to_gte(CPU *c,int data,int reg) {
+    if(g_pgxp)transform_instruction(0,(0x12u<<26)|(4u<<21)|(reg<<16)|(data<<11));
+    gte_write_data(c,data,c->r[reg]);
+    if(g_pgxp && data>=12 && data<=15)pgxp_mtc2(data,reg);
+}
+static void store_gte(CPU *c,int data,int base,int offset) {
+    if(g_pgxp)transform_instruction(0,(0x3au<<26)|(base<<21)|(data<<16)|(uint16_t)offset);
+    uint32_t address=c->r[base]+offset;mem_w32(address,gte_read_data(c,data));
+    if(g_pgxp && data>=12 && data<=15)pgxp_swc2(address,data);
+}
+static void command(CPU *c,uint32_t pc,uint32_t op) {c->pc=pc;gte_command(c,op);}
+
+bool model_render(CPU *c,bool warped) {
+    uint32_t start=warped?0xa5cf0:0xa5ae0;
+    /* Keep unrecognized overlays on the interpreter. Also bounds-check the
+     * complete mesh and vertex-relative address range before any mutation. */
+    uint32_t faces=c->r[4]&0x1fffffff,vertices=c->r[5]&0x1fffffff,n=c->r[6];
+    if(mem_r32(start)!=0x3c0f1f80 || mem_r32(start+4)!=0x8dee0044 ||
+       mem_r32(warped?0xa5d84:0xa5b6c)!=0x4a280030 ||
+       mem_r32(warped?0xa5e28:0xa5c10)!=0x4af80416 ||
+       mem_r32(warped?0xa5f80:0xa5cec)!=0xadee0044 ||
+       !n || n>2048 || faces<4 || faces+20*n>sizeof g_ram ||
+       vertices<4 || vertices>sizeof g_ram-12)return false;
+    /* Debris builds a small mesh on the guest stack. Validate its actual
+     * offsets, rather than requiring an unused 64 KiB after every vertex base. */
+    if(vertices>sizeof g_ram-65548)for(uint32_t i=0;i<n;i++) {
+        uint32_t a=faces+20*i,w0=mem_r32(a),w1=mem_r32(a+4);
+        uint32_t offsets[3]={w0&65535,w0>>16,w1&65535};
+        for(int j=0;j<3;j++)if(offsets[j]>sizeof g_ram-vertices-12)return false;
+    }
+    #define REG c->r
+    write_reg(c,15,0x1f800000);load_reg(c,14,15,68,false);
+    for(int i=0;i<(warped?5:4);i++)store_reg(c,16+i,15,76+4*i);
+    store_reg(c,27,15,warped?96:92);
+    if(warped)load_reg(c,20,15,72,false);
+    write_reg(c,3,0xa872c);write_reg(c,2,REG[15]);load_reg(c,27,3,0,false);write_reg(c,3,0x1f800068);
+    do {
+        write_reg(c,1,REG[14]<REG[27]);load_reg(c,8,4,0,false);
+        if(!REG[1])break;
+        load_reg(c,11,4,4,false);write_reg(c,13,REG[11]>>16);
+        write_reg(c,9,(REG[8]&65535)+REG[5]);write_reg(c,10,(REG[8]>>16)+REG[5]);write_reg(c,12,(REG[11]&65535)+REG[5]);
+        const int bases[3]={9,10,12};
+        for(int i=0;i<3;i++) {
+            load_reg(c,19,bases[i],8,true);load_gte(c,2*i,bases[i],0);to_gte(c,2*i+1,19);
+        }
+        load_reg(c,19,4,16,false);command(c,warped?0x800a5d84:0x800a5b6c,0x280030);
+        bool palette=REG[2]!=REG[13];write_reg(c,2,REG[13]);
+        if(palette) {
+            write_reg(c,13,REG[13]+REG[3]);load_reg(c,16,13,0,false);load_reg(c,18,13,4,false);
+            write_reg(c,1,0xffff0000);write_reg(c,17,REG[16]&REG[1]);write_reg(c,18,REG[18]&REG[1]);write_reg(c,16,REG[16]&65535);
+        }
+        load_reg(c,8,4,0,false);load_reg(c,11,4,4,false);
+        write_reg(c,9,REG[8]&65535);write_reg(c,10,REG[8]>>16);
+        command(c,warped?0x800a5dc0:0x800a5ba8,0x1400006);
+        write_reg(c,9,REG[9]+REG[5]);write_reg(c,10,REG[10]+REG[5]);write_reg(c,12,(REG[11]&65535)+REG[5]);
+        write_reg(c,1,0x80000000);write_reg(c,13,REG[19]&REG[1]);bool cull=REG[13]!=0;from_gte(c,13,24);
+        bool back=cull && (int32_t)REG[13]>0 && guest_geometry_instruction(c,warped?0x800a5de8:0x800a5bd0,0x1da00000u)!=0;
+        load_reg(c,11,9,10,true); /* the backface branch's load delay slot */
+        if(back)goto next;
+        for(int i=0;i<3;i++) {
+            if(i)load_reg(c,11,bases[i],10,true);
+            load_gte(c,2*i,bases[i],4);to_gte(c,2*i+1,11);
+        }
+        load_reg(c,10,4,12,false);write_reg(c,8,REG[7]);write_reg(c,1,0x02000000);write_reg(c,9,REG[19]&REG[1]);write_reg(c,8,REG[8]|REG[9]);to_gte(c,6,8);
+        command(c,warped?0x800a5e28:0x800a5c10,0x0f80416);
+        load_reg(c,9,4,8,false);write_reg(c,1,0x00600000);write_reg(c,8,REG[19]&REG[1]);write_reg(c,10,REG[10]|REG[8]);
+        write_reg(c,1,0x02000000);write_reg(c,13,(REG[7]&REG[1])>>4);write_reg(c,10,REG[10]|REG[13]);
+        write_reg(c,9,(REG[9]|REG[17])+REG[16]);write_reg(c,10,(REG[10]|REG[18])+REG[16]);write_reg(c,11,REG[19]+REG[16]);
+        store_reg(c,9,14,12);store_reg(c,10,14,24);store_reg(c,11,14,36);
+        load_reg(c,13,15,64,false);write_reg(c,12,REG[14]&0xffffff);write_reg(c,1,0xffffff);write_reg(c,11,0x09000000);
+        if(warped) {
+            for(int i=0;i<3;i++) {
+                from_gte(c,10,12+i);write_reg(c,1,0x01ff0000);write_reg(c,8,((REG[10]&REG[1])>>16)*4+REG[20]);load_reg(c,8,8,0,false);
+                if(g_pgxp)pgxp_add_xy(10,10,8);
+                write_reg(c,10,REG[10]+REG[8]);store_reg(c,10,14,8+12*i);
+            }
+        } else for(int i=0;i<3;i++)store_gte(c,12+i,14,8+12*i);
+        for(int i=0;i<3;i++)store_gte(c,20+i,14,4+12*i);
+        command(c,warped?0x800a5f14:0x800a5c84,0x158002d);from_gte(c,8,7);
+        write_reg(c,8,(uint32_t)((int32_t)REG[8]>>1));write_reg(c,10,(int32_t)REG[8]<4);write_reg(c,1,12288);
+        write_reg(c,9,(int32_t)REG[1]<(int32_t)REG[8]);write_reg(c,10,REG[10]|REG[9]);
+        uint32_t branch=guest_geometry_instruction(c,warped?0x800a5f34:0x800a5ca4,0x15400008);
+        bool reject=branch!=0 && REG[10]!=0;write_reg(c,8,REG[8]&0x3ffc);
+        if(!reject) {
+            write_reg(c,8,REG[8]+REG[13]);load_reg(c,9,8,0,false);write_reg(c,9,REG[9]|REG[11]);store_reg(c,9,14,0);store_reg(c,12,8,0);write_reg(c,14,REG[14]+40);
+        }
+        next: write_reg(c,6,REG[6]-1);write_reg(c,4,REG[4]+20);
+    } while(REG[6]);
+    for(int i=0;i<(warped?5:4);i++)load_reg(c,16+i,15,76+4*i,false);
+    load_reg(c,27,15,warped?96:92,false);store_reg(c,14,15,68);c->pc=warped?0x800a5f80:0x800a5cec;
+    #undef REG
+    return true;
+}

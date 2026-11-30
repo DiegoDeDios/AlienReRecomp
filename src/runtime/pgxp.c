@@ -1,4 +1,5 @@
 #include "pgxp.h"
+#include "transform.h"
 #include <math.h>
 #include <limits.h>
 
@@ -22,6 +23,7 @@ static inline PgxpVtx *mem_slot(uint32_t a) {
 }
 
 void pgxp_reset(void) {
+    transform_reset();
     /* Explicit validity preserves points at z=0 until clipping. */
     memset(g_gte, 0, sizeof g_gte);
     memset(g_gpr, 0, sizeof g_gpr);
@@ -151,4 +153,23 @@ bool pgxp_gte_triangle(const uint32_t sxy[3],PgxpVtx out[3]) {
         out[i]=g_gte[i];
     }
     return true;
+}
+void pgxp_registers_save(PgxpRegisters *p) {
+    memcpy(p->gpr,g_gpr,sizeof g_gpr);memcpy(p->gte,g_gte,sizeof g_gte);
+    transform_registers_save(&p->transform);
+}
+
+void pgxp_registers_restore(const PgxpRegisters *p) {
+    memcpy(g_gpr,p->gpr,sizeof g_gpr);memcpy(g_gte,p->gte,sizeof g_gte);
+    transform_registers_restore(&p->transform);
+}
+
+void pgxp_add_xy(int rd,int rs,int rt) {
+    PgxpVtx v=g_gpr[rs];
+    if(!rd || !v.valid || v.raw!=g_cpu->r[rs]) return;
+    uint32_t raw=g_cpu->r[rs]+g_cpu->r[rt];
+    int dx=(int16_t)raw-(int16_t)v.raw;
+    int dy=(int16_t)(raw>>16)-(int16_t)(v.raw>>16);
+    v.x+=dx*v.w;v.y+=dy*v.w;v.raw=raw;
+    g_gpr[rd]=v;
 }

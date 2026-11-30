@@ -84,8 +84,10 @@ set(RUNTIME_SRC
   src/runtime/widescreen.c
   src/runtime/automap.c
   src/runtime/native.c
+  src/runtime/model_render.c
   src/runtime/guest_geometry.c
   src/runtime/pgxp.c
+  src/runtime/transform.c
   src/runtime/disc.c
   src/runtime/memcard.c
   src/runtime/savestate.c
