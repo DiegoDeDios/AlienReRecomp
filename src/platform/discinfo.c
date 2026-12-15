@@ -23,8 +23,12 @@ static bool cue_mentions(const char *cue, const char *bin) {
         return false;
     char line[1024];
     bool found = false;
-    while (!found && fgets(line, sizeof line, f))
-        found = strncmp(line, "FILE", 4) == 0 && strstr(line, bin) != NULL;
+    while (!found && fgets(line, sizeof line, f)) {
+        const char *p = line;
+        if (!strncmp(p, "\xEF\xBB\xBF", 3)) /* UTF-8 byte order mark */
+            p += 3;
+        found = strncmp(p, "FILE", 4) == 0 && strstr(p, bin) != NULL;
+    }
     fclose(f);
     return found;
 }

@@ -65,16 +65,21 @@ bool disc_open(const char *cue_path) {
     int cur_file = -1;
     while (fgets(line, sizeof line, cue)) {
         char *p = line;
+        if (!strncmp(p, "\xEF\xBB\xBF", 3)) /* UTF-8 byte order mark */
+            p += 3;
         while (*p == ' ' || *p == '\t')
             p++;
         if (!strncmp(p, "FILE", 4)) {
-            char *q1 = strchr(p, '"');
-            char *q2 = q1 ? strchr(q1 + 1, '"') : NULL;
-            if (!q1 || !q2)
+            /* the name is quoted, or a single word when it has no spaces */
+            char *name = p + 4;
+            while (*name == ' ' || *name == '\t')
+                name++;
+            char *end = *name == '"' ? strchr(++name, '"') : name + strcspn(name, " \t\r\n");
+            if (!end || end == name)
                 continue;
-            *q2 = 0;
+            *end = 0;
             char path[2048];
-            snprintf(path, sizeof path, "%s%s", dir, q1 + 1);
+            snprintf(path, sizeof path, "%s%s", dir, name);
             FILE *fp = fopen(path, "rb");
             if (!fp) {
                 LOGE("disc", "cannot open track file %s", path);
@@ -91,7 +96,8 @@ bool disc_open(const char *cue_path) {
         } else if (!strncmp(p, "TRACK", 5)) {
             int n;
             char type[32];
-            if (sscanf(p, "TRACK %d %31s", &n, type) == 2 && n <= MAX_TRACKS) {
+            if (sscanf(p, "TRACK %d %31s", &n, type) == 2 && n >= 1 && n <= MAX_TRACKS &&
+                cur_file >= 0) {
                 g_ntracks = n > g_ntracks ? n : g_ntracks;
                 g_tracks[n].file = cur_file;
                 g_tracks[n].audio = !strncmp(type, "AUDIO", 5);
